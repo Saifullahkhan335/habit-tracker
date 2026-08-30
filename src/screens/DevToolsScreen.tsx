@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { RootScreenProps } from '../navigation/types';
+import { useApp } from '../state/AppContext';
+import { useReward } from '../features/reward/RewardContext';
+import { advanceDays, getNow, isOverridden, setOverrideDate } from '../dev/clock';
+import { dateKey } from '../features/habits/habitLogic';
+import ConfirmModal from '../components/ConfirmModal';
+import { colors } from '../theme';
+
+type Props = RootScreenProps<'DevTools'>;
+
+export default function DevToolsScreen({}: Props) {
+  const { state, refresh, resetAll } = useApp();
+  const { celebrate } = useReward();
+  const [, forceRender] = useState(0);
+
+  const bumpDay = (delta: number) => {
+    advanceDays(delta);
+    forceRender((n) => n + 1);
+    refresh();
+  };
+
+  const resetClock = () => {
+    setOverrideDate(null);
+    forceRender((n) => n + 1);
+    refresh();
+  };
+
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const confirmReset = () => {
+    setConfirmingReset(false);
+    resetAll();
+  };
+
+  const activeChallenges = state.challenges.filter((c) => c.status === 'active');
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Developer tools</Text>
+        <Text style={styles.subtitle}>
+          For testing multi-day flows (like challenge completion) without waiting real days.
+        </Text>
+
+        <Text style={styles.sectionLabel}>Simulated clock</Text>
+        <View style={styles.card}>
+          <Text style={styles.clockValue}>{dateKey(getNow())}</Text>
+          <Text style={styles.clockHint}>{isOverridden() ? 'Overridden' : 'Real device time'}</Text>
+          <View style={styles.clockRow}>
+            <Pressable style={styles.clockBtn} onPress={() => bumpDay(-1)}>
+              <Text style={styles.clockBtnText}>− 1 day</Text>
+            </Pressable>
+            <Pressable style={styles.clockBtn} onPress={() => bumpDay(1)}>
+              <Text style={styles.clockBtnText}>+ 1 day</Text>
+            </Pressable>
+          </View>
+          <Pressable style={styles.linkBtn} onPress={resetClock}>
+            <Text style={styles.linkBtnText}>Reset to real time</Text>
+          </Pressable>
+          <Text style={styles.tip}>
+            Advance the day, then go log a habit from the Habits tab as usual — that's what
+            actually advances challenge progress, so this exercises the real code path.
+          </Text>
+        </View>
+
+        {activeChallenges.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>Active challenges</Text>
+            {activeChallenges.map((c) => {
+              const names = c.habitIds
+                .map((id) => state.habits.find((h) => h.id === id))
+                .filter((h): h is (typeof state.habits)[number] => !!h)
+                .map((h) => `${h.emoji} ${h.name}`)
+                .join(', ');
+              return (
+                <View key={c.id} style={styles.challengeRow}>
+                  <Text style={styles.challengeText}>
+                    {names || 'Habit'} — day {c.completedDates.length + 1} of {c.lengthDays}
+                  </Text>
+                </View>
+              );
+            })}
+          </>
+        )}
+
+        <Text style={styles.sectionLabel}>Preview reward moments</Text>
+        <View style={styles.rewardRow}>
+          <Pressable style={styles.rewardBtn} onPress={() => celebrate('habit')}>
+            <Text style={styles.rewardBtnText}>🎉 Habit reward</Text>
+          </Pressable>
+          <Pressable style={styles.rewardBtn} onPress={() => celebrate('challenge')}>
+            <Text style={styles.rewardBtnText}>🏆 Challenge reward</Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.sectionLabel}>Danger zone</Text>
+        <Pressable style={styles.resetBtn} onPress={() => setConfirmingReset(true)}>
+          <Text style={styles.resetBtnText}>Reset all app data</Text>
+        </Pressable>
+      </ScrollView>
+
+      <ConfirmModal
+        visible={confirmingReset}
+        title="Reset all data?"
+        message="This clears every habit, log, and challenge and restarts onboarding."
+        confirmLabel="Reset"
+        destructive
+        onConfirm={confirmReset}
+        onCancel={() => setConfirmingReset(false)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 20, paddingBottom: 40 },
+  title: { fontSize: 24, fontWeight: '700', color: colors.text },
+  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 6, lineHeight: 18 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginTop: 24, marginBottom: 10 },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+    alignItems: 'center',
+  },
+  clockValue: { fontSize: 22, fontWeight: '700', color: colors.text },
+  clockHint: { fontSize: 12, color: colors.textFaint, marginTop: 2 },
+  clockRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  clockBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.accent,
+  },
+  clockBtnText: { color: colors.accentText, fontWeight: '700', fontSize: 14 },
+  linkBtn: { marginTop: 12 },
+  linkBtnText: { color: colors.text, fontWeight: '600', fontSize: 13, textDecorationLine: 'underline' },
+  tip: { fontSize: 12, color: colors.textFaint, marginTop: 14, textAlign: 'center', lineHeight: 17 },
+  challengeRow: {
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    marginBottom: 8,
+  },
+  challengeText: { fontSize: 14, color: colors.text },
+  rewardRow: { flexDirection: 'row', gap: 10 },
+  rewardBtn: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  rewardBtnText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  resetBtn: {
+    backgroundColor: colors.danger,
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  resetBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 14 },
+});
