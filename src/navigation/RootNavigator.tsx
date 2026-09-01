@@ -4,10 +4,13 @@ import { DefaultTheme, NavigationContainer, type Theme } from '@react-navigation
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { RootStackParamList } from './types';
 import { useApp } from '../state/AppContext';
+import { useAuth } from '../features/auth/AuthContext';
 import { colors } from '../theme';
 import MainTabs from './MainTabs';
 import WelcomeScreen from '../screens/WelcomeScreen';
 import OnboardingScreen from '../screens/OnboardingScreen';
+import SignInScreen from '../screens/auth/SignInScreen';
+import SignUpScreen from '../screens/auth/SignUpScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -26,6 +29,33 @@ const LightNavTheme: Theme = {
 };
 
 export default function RootNavigator() {
+  const { initializing, session } = useAuth();
+
+  if (initializing) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (!session) {
+    return (
+      <SafeAreaProvider>
+        <NavigationContainer theme={LightNavTheme}>
+          <Stack.Navigator initialRouteName="SignIn" screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="SignIn" component={SignInScreen} />
+            <Stack.Screen name="SignUp" component={SignUpScreen} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </SafeAreaProvider>
+    );
+  }
+
+  return <AuthenticatedNavigator />;
+}
+
+function AuthenticatedNavigator() {
   const { hydrated, state } = useApp();
 
   if (!hydrated) {

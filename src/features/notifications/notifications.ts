@@ -1,10 +1,22 @@
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { Habit } from '../../types';
 
-const SUPPORTED = Platform.OS !== 'web';
+// expo-notifications registers a push-token listener as a side effect of
+// being imported at all, and that listener throws in Expo Go on SDK 53+
+// (remote push was removed from Expo Go) — crashing the whole app before
+// it even renders. We only ever use local scheduled notifications here, so
+// skip importing the module entirely under Expo Go instead of a dev build.
+const SUPPORTED =
+  Platform.OS !== 'web' &&
+  Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 
-if (SUPPORTED) {
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Notifications: typeof import('expo-notifications') | null = SUPPORTED
+  ? require('expo-notifications')
+  : null;
+
+if (Notifications) {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -16,7 +28,7 @@ if (SUPPORTED) {
 }
 
 export async function requestPermissions(): Promise<boolean> {
-  if (!SUPPORTED) return false;
+  if (!Notifications) return false;
   const existing = await Notifications.getPermissionsAsync();
   if (existing.granted) return true;
   const result = await Notifications.requestPermissionsAsync();
@@ -28,7 +40,7 @@ function reminderIdentifier(habitId: string): string {
 }
 
 export async function scheduleHabitReminder(habit: Habit): Promise<void> {
-  if (!SUPPORTED) return;
+  if (!Notifications) return;
   await cancelHabitReminder(habit.id);
   if (!habit.reminderTime) return;
   const [hour, minute] = habit.reminderTime.split(':').map(Number);
@@ -48,11 +60,11 @@ export async function scheduleHabitReminder(habit: Habit): Promise<void> {
 }
 
 export async function cancelHabitReminder(habitId: string): Promise<void> {
-  if (!SUPPORTED) return;
+  if (!Notifications) return;
   await Notifications.cancelScheduledNotificationAsync(reminderIdentifier(habitId));
 }
 
 export async function cancelAllReminders(): Promise<void> {
-  if (!SUPPORTED) return;
+  if (!Notifications) return;
   await Notifications.cancelAllScheduledNotificationsAsync();
 }

@@ -7,6 +7,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
+import { AppState as RNAppState } from 'react-native';
 import type { AppState, Challenge, Habit, HabitType, Settings } from '../types';
 import { defaultState, loadState, saveState } from '../storage/storage';
 import { addDays, isDoneOnDate, todayKey } from '../features/habits/habitLogic';
@@ -17,6 +18,17 @@ import {
   scheduleHabitReminder,
 } from '../features/notifications/notifications';
 import { setOverrideDate } from '../dev/clock';
+import { useAuth } from '../features/auth/AuthContext';
+import {
+  deleteAllRemote,
+  mergeState,
+  pullAll,
+  pushAll,
+  pushChallenge,
+  pushHabit,
+  pushLog,
+  pushSettings,
+} from '../sync/sync';
 
 type Action =
   | { type: 'HYDRATE'; state: AppState }
@@ -41,7 +53,7 @@ function reconcile(state: AppState): AppState {
     if (c.status !== 'active') return c;
     if (today > nextExpectedDate(c)) {
       changed = true;
-      return { ...c, status: 'failed' as const };
+      return { ...c, status: 'failed' as const, updatedAt: new Date().toISOString() };
     }
     return c;
   });
@@ -63,24 +75,35 @@ function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         habits: state.habits.map((h) =>
-          h.id === action.habitId ? { ...h, archived: true } : h
+          h.id === action.habitId
+            ? { ...h, archived: true, updatedAt: new Date().toISOString() }
+            : h
         ),
       };
     case 'SET_LOG_COUNT': {
       const existing = state.logs.find(
         (l) => l.habitId === action.habitId && l.date === action.date
       );
+      const updatedAt = new Date().toISOString();
       if (existing) {
         return {
           ...state,
-          logs: state.logs.map((l) => (l === existing ? { ...l, count: action.count } : l)),
+          logs: state.logs.map((l) =>
+            l === existing ? { ...l, count: action.count, updatedAt } : l
+          ),
         };
       }
       return {
         ...state,
         logs: [
           ...state.logs,
-          { id: `${action.habitId}-${action.date}`, habitId: action.habitId, date: action.date, count: action.count },
+          {
+            id: `${action.habitId}-${action.date}`,
+            habitId: action.habitId,
+            date: action.date,
+            count: action.count,
+            updatedAt,
+          },
         ],
       };
     }
@@ -96,7 +119,10 @@ function reducer(state: AppState, action: Action): AppState {
     case 'RECONCILE_CHALLENGES':
       return reconcile(state);
     case 'UPDATE_SETTINGS':
-      return { ...state, settings: { ...state.settings, ...action.settings } };
+      return {
+        ...state,
+        settings: { ...state.settings, ...action.settings, updatedAt: new Date().toISOString() },
+      };
     case 'REFRESH':
       return reconcile({ ...state });
     default:
@@ -125,45 +151,100 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, defaultState);
   const hydratedRef = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const { celebrate } = useReward();
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
 
+  // Local cache is namespaced per user (see storage.ts) — switching users
+  // re-hydrates from that user's own cache, then reconciles with whatever's
+  // in Supabase so a second device's changes show up too.
   useEffect(() => {
-    loadState().then((loaded) => {
-      dispatch({ type: 'HYDRATE', state: loaded });
+    if (!userId) {
+      hydratedRef.current = false;
+      dispatch({ type: 'HYDRATE', state: defaultState });
+      return;
+    }
+    hydratedRef.current = false;
+    let cancelled = false;
+    (async () => {
+      const cached = await loadState(userId);
+      if (cancelled) return;
+      dispatch({ type: 'HYDRATE', state: cached });
       hydratedRef.current = true;
-    });
-  }, []);
+
+      const remote = await pullAll(userId);
+      if (cancelled || !remote) return;
+      const merged = mergeState(cached, remote);
+      dispatch({ type: 'HYDRATE', state: merged });
+      await saveState(userId, merged);
+      // Heals anything the remote was missing (e.g. a push that failed
+      // while offline before this login).
+      pushAll(userId, merged);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
 
   useEffect(() => {
-    if (!hydratedRef.current) return;
-    saveState(state);
-  }, [state]);
+    if (!userId || !hydratedRef.current) return;
+    saveState(userId, state);
+  }, [state, userId]);
 
-  const addHabit: AppContextValue['addHabit'] = useCallback((input) => {
-    const habit: Habit = {
-      id: `habit-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
-      name: input.name,
-      emoji: input.emoji,
-      type: input.type,
-      targetCount: input.targetCount,
-      reminderTime: input.reminderTime,
-      createdAt: new Date().toISOString(),
-      archived: false,
-    };
-    dispatch({ type: 'ADD_HABIT', habit });
-    if (habit.reminderTime) scheduleHabitReminder(habit);
-    return habit;
-  }, []);
+  // Fire-and-forget full resync whenever the app comes back to the
+  // foreground — the safety net for any single-mutation push that failed
+  // while the device was offline.
+  useEffect(() => {
+    if (!userId) return;
+    const sub = RNAppState.addEventListener('change', (status) => {
+      if (status === 'active' && userIdRef.current) {
+        pushAll(userIdRef.current, stateRef.current);
+      }
+    });
+    return () => sub.remove();
+  }, [userId]);
+
+  const addHabit: AppContextValue['addHabit'] = useCallback(
+    (input) => {
+      const now = new Date().toISOString();
+      const habit: Habit = {
+        id: `habit-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+        name: input.name,
+        emoji: input.emoji,
+        type: input.type,
+        targetCount: input.targetCount,
+        reminderTime: input.reminderTime,
+        createdAt: now,
+        updatedAt: now,
+        archived: false,
+      };
+      dispatch({ type: 'ADD_HABIT', habit });
+      if (habit.reminderTime) scheduleHabitReminder(habit);
+      if (userIdRef.current) pushHabit(userIdRef.current, habit);
+      return habit;
+    },
+    []
+  );
 
   const updateHabit: AppContextValue['updateHabit'] = useCallback((habit) => {
-    dispatch({ type: 'UPDATE_HABIT', habit });
-    if (habit.reminderTime) scheduleHabitReminder(habit);
-    else cancelHabitReminder(habit.id);
+    const updated = { ...habit, updatedAt: new Date().toISOString() };
+    dispatch({ type: 'UPDATE_HABIT', habit: updated });
+    if (updated.reminderTime) scheduleHabitReminder(updated);
+    else cancelHabitReminder(updated.id);
+    if (userIdRef.current) pushHabit(userIdRef.current, updated);
   }, []);
 
   const archiveHabit: AppContextValue['archiveHabit'] = useCallback((habitId) => {
     dispatch({ type: 'ARCHIVE_HABIT', habitId });
     cancelHabitReminder(habitId);
+    const archived = stateRef.current.habits.find((h) => h.id === habitId);
+    if (userIdRef.current && archived) {
+      pushHabit(userIdRef.current, { ...archived, archived: true, updatedAt: new Date().toISOString() });
+    }
   }, []);
 
   const logHabit: AppContextValue['logHabit'] = useCallback(
@@ -177,6 +258,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const existing = state.logs.find((l) => l.habitId === habitId && l.date === date);
       const nextCount = Math.max(0, (existing?.count ?? 0) + delta);
       dispatch({ type: 'SET_LOG_COUNT', habitId, date, count: nextCount });
+      if (userIdRef.current) {
+        pushLog(userIdRef.current, {
+          id: existing?.id ?? `${habitId}-${date}`,
+          habitId,
+          date,
+          count: nextCount,
+          updatedAt: new Date().toISOString(),
+        });
+      }
 
       const isDoneNow = nextCount >= habit.targetCount;
       if (!wasDone && isDoneNow) {
@@ -200,14 +290,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         const completedDates = [...challenge.completedDates, date];
         const finished = completedDates.length >= challenge.lengthDays;
-        dispatch({
-          type: 'UPDATE_CHALLENGE',
-          challenge: {
-            ...challenge,
-            completedDates,
-            status: finished ? 'completed' : 'active',
-          },
-        });
+        const updatedChallenge: Challenge = {
+          ...challenge,
+          completedDates,
+          status: finished ? 'completed' : 'active',
+          updatedAt: new Date().toISOString(),
+        };
+        dispatch({ type: 'UPDATE_CHALLENGE', challenge: updatedChallenge });
+        if (userIdRef.current) pushChallenge(userIdRef.current, updatedChallenge);
         if (finished) {
           setTimeout(() => celebrate('challenge'), 600);
         }
@@ -228,15 +318,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       completedDates: [],
       status: 'active',
       rewardClaimed: false,
+      updatedAt: new Date().toISOString(),
     };
     dispatch({ type: 'ADD_CHALLENGE', challenge });
+    if (userIdRef.current) pushChallenge(userIdRef.current, challenge);
   }, []);
 
   const claimChallengeReward: AppContextValue['claimChallengeReward'] = useCallback(
     (challengeId) => {
       const challenge = state.challenges.find((c) => c.id === challengeId);
       if (!challenge || challenge.rewardClaimed) return;
-      dispatch({ type: 'UPDATE_CHALLENGE', challenge: { ...challenge, rewardClaimed: true } });
+      const updated = { ...challenge, rewardClaimed: true, updatedAt: new Date().toISOString() };
+      dispatch({ type: 'UPDATE_CHALLENGE', challenge: updated });
+      if (userIdRef.current) pushChallenge(userIdRef.current, updated);
       celebrate('challenge');
     },
     [state.challenges, celebrate]
@@ -246,17 +340,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (challengeId) => {
       const challenge = state.challenges.find((c) => c.id === challengeId);
       if (!challenge || challenge.status !== 'active') return;
-      dispatch({ type: 'UPDATE_CHALLENGE', challenge: { ...challenge, status: 'cancelled' } });
+      const updated: Challenge = {
+        ...challenge,
+        status: 'cancelled',
+        updatedAt: new Date().toISOString(),
+      };
+      dispatch({ type: 'UPDATE_CHALLENGE', challenge: updated });
+      if (userIdRef.current) pushChallenge(userIdRef.current, updated);
     },
     [state.challenges]
   );
 
   const completeOnboarding: AppContextValue['completeOnboarding'] = useCallback(() => {
     dispatch({ type: 'UPDATE_SETTINGS', settings: { onboardingComplete: true } });
+    if (userIdRef.current) {
+      pushSettings(userIdRef.current, {
+        ...stateRef.current.settings,
+        onboardingComplete: true,
+        updatedAt: new Date().toISOString(),
+      });
+    }
   }, []);
 
   const updateSettings: AppContextValue['updateSettings'] = useCallback((settings) => {
     dispatch({ type: 'UPDATE_SETTINGS', settings });
+    if (userIdRef.current) {
+      pushSettings(userIdRef.current, {
+        ...stateRef.current.settings,
+        ...settings,
+        updatedAt: new Date().toISOString(),
+      });
+    }
   }, []);
 
   const refresh: AppContextValue['refresh'] = useCallback(() => {
@@ -266,7 +380,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const resetAll: AppContextValue['resetAll'] = useCallback(async () => {
     setOverrideDate(null);
     await cancelAllReminders();
-    await saveState(defaultState);
+    const uid = userIdRef.current;
+    if (uid) {
+      await saveState(uid, defaultState);
+      await deleteAllRemote(uid);
+    }
     dispatch({ type: 'HYDRATE', state: defaultState });
   }, []);
 

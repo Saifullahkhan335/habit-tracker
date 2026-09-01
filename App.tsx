@@ -3,6 +3,7 @@ import { Appearance, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { RewardProvider } from './src/features/reward/RewardContext';
 import { AppProvider } from './src/state/AppContext';
+import { AuthProvider } from './src/features/auth/AuthContext';
 import RootNavigator from './src/navigation/RootNavigator';
 
 // This app only has a light theme so far — force it regardless of the
@@ -19,11 +20,13 @@ export default function App() {
   }, []);
 
   return (
-    <RewardProvider>
-      <AppProvider>
-        <StatusBar style="dark" />
-        <RootNavigator />
-      </AppProvider>
-    </RewardProvider>
+    <AuthProvider>
+      <RewardProvider>
+        <AppProvider>
+          <StatusBar style="dark" />
+          <RootNavigator />
+        </AppProvider>
+      </RewardProvider>
+    </AuthProvider>
   );
 }

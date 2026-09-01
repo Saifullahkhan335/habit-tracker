@@ -5,6 +5,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 // inside each tab's own nested stack so the bottom tab bar stays visible —
 // this type just describes what's reachable, not which navigator owns it.
 export type RootStackParamList = {
+  SignIn: undefined;
+  SignUp: undefined;
   Welcome: undefined;
   Onboarding: undefined;
   MainTabs: undefined;

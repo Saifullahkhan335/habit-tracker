@@ -1,6 +1,7 @@
-import { SafeAreaView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, SafeAreaView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
+import { useAuth } from '../features/auth/AuthContext';
 import { cancelAllReminders, requestPermissions } from '../features/notifications/notifications';
 import { colors } from '../theme';
 
@@ -15,6 +16,7 @@ function formatTime(time: string): string {
 
 export default function SettingsScreen({}: Props) {
   const { state, updateSettings } = useApp();
+  const { session, signOut } = useAuth();
   const { habits, settings } = state;
   const reminders = habits.filter((h) => !h.archived && h.reminderTime);
 
@@ -57,6 +59,17 @@ export default function SettingsScreen({}: Props) {
             </View>
           ))
         )}
+
+        <Text style={styles.sectionLabel}>Account</Text>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.rowTitle}>Signed in as</Text>
+            <Text style={styles.rowSubtitle}>{session?.user.email}</Text>
+          </View>
+        </View>
+        <Pressable style={styles.signOutBtn} onPress={() => signOut()}>
+          <Text style={styles.signOutText}>Log out</Text>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -90,4 +103,13 @@ const styles = StyleSheet.create({
   },
   reminderName: { fontSize: 14, color: colors.text },
   reminderTime: { fontSize: 14, color: colors.textMuted, fontWeight: '600' },
+  signOutBtn: {
+    marginTop: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  signOutText: { color: colors.danger, fontWeight: '700', fontSize: 14 },
 });

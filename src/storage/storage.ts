@@ -2,7 +2,14 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AppState } from '../types';
 
-const STORAGE_KEY = 'habit-tracker/v1';
+const STORAGE_PREFIX = 'habit-tracker/v1';
+
+// Cache is namespaced per Supabase user id so signing out and into a
+// different account on the same device never shows the previous user's
+// habits, and each account's snappy local cache stays independent.
+function storageKey(userId: string): string {
+  return `${STORAGE_PREFIX}/${userId}`;
+}
 
 // @react-native-async-storage/async-storage ships no web implementation in
 // this version — its native-module calls never resolve on web, hanging the
@@ -24,6 +31,7 @@ export const defaultState: AppState = {
   settings: {
     onboardingComplete: false,
     notificationsEnabled: false,
+    updatedAt: new Date(0).toISOString(),
   },
 };
 
@@ -33,21 +41,38 @@ export const defaultState: AppState = {
 function migrateChallenges(challenges: unknown): AppState['challenges'] {
   if (!Array.isArray(challenges)) return [];
   return challenges.map((c: Record<string, unknown>) => {
-    if (Array.isArray(c.habitIds)) return c as AppState['challenges'][number];
-    const legacyHabitId = c.habitId;
-    const { habitId: _drop, ...rest } = c;
-    return { ...rest, habitIds: legacyHabitId ? [legacyHabitId] : [] } as AppState['challenges'][number];
+    const withHabitIds = Array.isArray(c.habitIds)
+      ? c
+      : { ...c, habitIds: c.habitId ? [c.habitId] : [] };
+    return {
+      updatedAt: new Date(0).toISOString(),
+      ...withHabitIds,
+    } as AppState['challenges'][number];
   });
 }
 
-export async function loadState(): Promise<AppState> {
-  const raw = await storage.getItem(STORAGE_KEY);
+// Records saved before sync support had no updatedAt — default them to the
+// epoch so any remote copy (which does have one) always wins the merge.
+function migrateHabits(habits: unknown): AppState['habits'] {
+  if (!Array.isArray(habits)) return [];
+  return habits.map((h) => ({ updatedAt: new Date(0).toISOString(), ...h }));
+}
+
+function migrateLogs(logs: unknown): AppState['logs'] {
+  if (!Array.isArray(logs)) return [];
+  return logs.map((l) => ({ updatedAt: new Date(0).toISOString(), ...l }));
+}
+
+export async function loadState(userId: string): Promise<AppState> {
+  const raw = await storage.getItem(storageKey(userId));
   if (!raw) return defaultState;
   try {
     const parsed = JSON.parse(raw);
     return {
       ...defaultState,
       ...parsed,
+      habits: migrateHabits(parsed.habits),
+      logs: migrateLogs(parsed.logs),
       challenges: migrateChallenges(parsed.challenges),
       settings: { ...defaultState.settings, ...parsed.settings },
     };
@@ -56,6 +81,6 @@ export async function loadState(): Promise<AppState> {
   }
 }
 
-export async function saveState(state: AppState): Promise<void> {
-  await storage.setItem(STORAGE_KEY, JSON.stringify(state));
+export async function saveState(userId: string, state: AppState): Promise<void> {
+  await storage.setItem(storageKey(userId), JSON.stringify(state));
 }
