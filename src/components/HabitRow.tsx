@@ -34,8 +34,12 @@ export default function HabitRow({ habit, todayCount, streak, onPress, onLogDelt
         </View>
       </Pressable>
 
+      {/* Logging controls stay silent here: logHabit fires either the
+          success cue (if this tap completed the habit) or a plain press,
+          and a click from here would stack on top of it. */}
       {habit.type === 'binary' ? (
         <Pressable
+          feedback="none"
           onPress={() => onLogDelta(done ? -1 : 1)}
           style={[styles.checkbox, done && styles.checkboxDone]}>
           {done && <Text style={styles.checkmark}>✓</Text>}
@@ -43,6 +47,7 @@ export default function HabitRow({ habit, todayCount, streak, onPress, onLogDelt
       ) : (
         <View style={styles.stepper}>
           <Pressable
+            feedback="none"
             onPress={() => onLogDelta(-1)}
             disabled={todayCount <= 0}
             style={[styles.stepBtn, todayCount <= 0 && styles.stepBtnDisabled]}>
@@ -50,7 +55,7 @@ export default function HabitRow({ habit, todayCount, streak, onPress, onLogDelt
               −
             </Text>
           </Pressable>
-          <Pressable onPress={() => onLogDelta(1)} style={styles.stepBtn}>
+          <Pressable feedback="none" onPress={() => onLogDelta(1)} style={styles.stepBtn}>
             <Text style={styles.stepBtnText}>+</Text>
           </Pressable>
         </View>

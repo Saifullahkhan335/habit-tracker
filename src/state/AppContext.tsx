@@ -12,6 +12,7 @@ import type { AppState, Challenge, Habit, HabitType, Settings } from '../types';
 import { defaultState, loadState, saveState } from '../storage/storage';
 import { addDays, isDoneOnDate, todayKey } from '../features/habits/habitLogic';
 import { useReward } from '../features/reward/RewardContext';
+import { feedback } from '../features/feedback/feedback';
 import {
   cancelAllReminders,
   cancelHabitReminder,
@@ -268,9 +269,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      // The tap's own feedback is decided here rather than in HabitRow,
+      // because only this point knows whether the tap completed the habit.
+      // Completing it earns the success notification; anything else — a
+      // partial increment, or unchecking — gets a plain press.
       const isDoneNow = nextCount >= habit.targetCount;
       if (!wasDone && isDoneNow) {
         celebrate('habit');
+      } else {
+        feedback('press');
       }
 
       // A challenge day only counts once every one of its habits is done —

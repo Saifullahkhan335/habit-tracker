@@ -5,8 +5,14 @@ import HabitsStack from './HabitsStack';
 import HistoryStack from './HistoryStack';
 import ManageStack from './ManageStack';
 import { useTheme } from '../state/ThemeContext';
+import { feedback } from '../features/feedback/feedback';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
+
+// Switching tab is a selection change, not a button press, so it gets the
+// lighter tick. The tab bar's buttons are React Navigation's own and don't
+// route through our Pressable, so the feedback is attached to the event.
+const selectionOnTabPress = { tabPress: () => feedback('selection') };
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -35,6 +41,7 @@ export default function MainTabs() {
       <Tab.Screen
         name="HabitsTab"
         component={HabitsStack}
+        listeners={selectionOnTabPress}
         options={{
           title: 'Habits',
           tabBarIcon: tabIcon('checkmark-circle', 'checkmark-circle-outline'),
@@ -43,6 +50,7 @@ export default function MainTabs() {
       <Tab.Screen
         name="HistoryTab"
         component={HistoryStack}
+        listeners={selectionOnTabPress}
         options={{
           title: 'History',
           tabBarIcon: tabIcon('stats-chart', 'stats-chart-outline'),
@@ -51,6 +59,7 @@ export default function MainTabs() {
       <Tab.Screen
         name="ManageTab"
         component={ManageStack}
+        listeners={selectionOnTabPress}
         options={{
           title: 'Manage',
           tabBarIcon: tabIcon('settings', 'settings-outline'),

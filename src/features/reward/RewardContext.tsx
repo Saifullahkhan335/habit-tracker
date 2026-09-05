@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { playChime } from './sound';
 import RewardOverlay, { type RewardOverlayHandle } from './RewardOverlay';
 
@@ -16,13 +15,9 @@ export function RewardProvider({ children }: { children: ReactNode }) {
   const overlayRef = useRef<RewardOverlayHandle>(null);
 
   const celebrate = useCallback((kind: CelebrationKind) => {
-    if (kind === 'challenge') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 150);
-      setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy), 300);
-    } else {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }
+    // playChime now fires the haptic and the sound together through the
+    // shared feedback vocabulary — doing the haptics here as well would
+    // double every buzz.
     playChime(kind);
     overlayRef.current?.play(kind);
   }, []);

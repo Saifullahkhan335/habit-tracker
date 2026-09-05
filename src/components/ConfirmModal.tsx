@@ -43,6 +43,10 @@ export default function ConfirmModal({
               <Text style={styles.cancelText}>{cancelLabel}</Text>
             </Pressable>
             <Pressable
+              // A destructive confirm gets the warning notification rather
+              // than a press click, so the last thing felt before something
+              // irreversible isn't identical to tapping any other button.
+              feedback={destructive ? 'warning' : 'press'}
               style={[styles.confirmBtn, destructive && styles.confirmBtnDestructive]}
               onPress={onConfirm}>
               <Text style={styles.confirmText}>{confirmLabel}</Text>
