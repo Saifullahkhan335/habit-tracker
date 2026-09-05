@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "test_project_claude_antigravity",
+    "name": "Habit Tracker",
     "slug": "test_project_claude_antigravity",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -29,7 +29,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-audio"
+      "expo-audio",
+      "@react-native-vector-icons/ionicons",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can set a profile picture."
+        }
+      ]
     ]
   }
 }

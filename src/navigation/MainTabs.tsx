@@ -1,5 +1,5 @@
-import { Text } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import type { MainTabParamList } from './types';
 import HabitsStack from './HabitsStack';
 import HistoryStack from './HistoryStack';
@@ -8,8 +8,14 @@ import { useTheme } from '../state/ThemeContext';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-function TabIcon({ emoji }: { emoji: string }) {
-  return <Text style={{ fontSize: 20 }}>{emoji}</Text>;
+type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
+
+// Outline when idle, solid when selected — the standard iOS/Material tab
+// treatment, and what makes the active tab readable at a glance beyond color.
+function tabIcon(active: IoniconName, inactive: IoniconName) {
+  return ({ focused, color, size }: { focused: boolean; color: string; size: number }) => (
+    <Ionicons name={focused ? active : inactive} size={size} color={color} />
+  );
 }
 
 // Each tab owns its own nested stack (Habits/History/ManageStack) instead of
@@ -29,17 +35,26 @@ export default function MainTabs() {
       <Tab.Screen
         name="HabitsTab"
         component={HabitsStack}
-        options={{ title: 'Habits', tabBarIcon: () => <TabIcon emoji="✅" /> }}
+        options={{
+          title: 'Habits',
+          tabBarIcon: tabIcon('checkmark-circle', 'checkmark-circle-outline'),
+        }}
       />
       <Tab.Screen
         name="HistoryTab"
         component={HistoryStack}
-        options={{ title: 'History', tabBarIcon: () => <TabIcon emoji="📊" /> }}
+        options={{
+          title: 'History',
+          tabBarIcon: tabIcon('stats-chart', 'stats-chart-outline'),
+        }}
       />
       <Tab.Screen
         name="ManageTab"
         component={ManageStack}
-        options={{ title: 'Manage', tabBarIcon: () => <TabIcon emoji="⚙️" /> }}
+        options={{
+          title: 'Manage',
+          tabBarIcon: tabIcon('settings', 'settings-outline'),
+        }}
       />
     </Tab.Navigator>
   );

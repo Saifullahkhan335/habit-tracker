@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { FlatList, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
@@ -34,7 +36,7 @@ export default function HabitsScreen({ navigation }: Props) {
             </Text>
           </View>
           <Pressable style={styles.iconBtn} onPress={() => navigation.navigate('Challenges')}>
-            <Text style={styles.iconText}>🏆</Text>
+            <Ionicons name="trophy-outline" size={20} color={colors.text} />
           </Pressable>
         </View>
 
@@ -109,7 +111,6 @@ function createStyles(colors: ThemeColors) {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconText: { fontSize: 18 },
   challengeBanner: {
     marginTop: 14,
     backgroundColor: colors.accent,

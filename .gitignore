@@ -45,3 +45,6 @@ yarn-error.*
 .claude/
 .vscode/
 _backup_pre_expo/
+
+# built APKs kept locally for comparison, not source
+build-archive/

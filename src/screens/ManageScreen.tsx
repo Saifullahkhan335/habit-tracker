@@ -1,8 +1,13 @@
 import { useMemo } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Ionicons from '@react-native-vector-icons/ionicons';
+import Avatar from '../components/Avatar';
+import NavChevron from '../components/NavChevron';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
+import { useAuth } from '../features/auth/AuthContext';
 import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
 
@@ -12,12 +17,28 @@ export default function ManageScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { state } = useApp();
+  const { session } = useAuth();
   const habits = state.habits.filter((h) => !h.archived);
+
+  const email = session?.user.email ?? '';
+  const name = (session?.user.user_metadata?.full_name as string | undefined) ?? '';
+  const avatarUrl = (session?.user.user_metadata?.avatar_url as string | undefined) ?? null;
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Manage</Text>
+
+        <Pressable style={styles.profileCard} onPress={() => navigation.navigate('Profile')}>
+          <Avatar name={name} email={email} uri={avatarUrl} size={46} />
+          <View style={styles.flex}>
+            <Text style={styles.profileName}>{name || 'Your profile'}</Text>
+            <Text style={styles.profileEmail} numberOfLines={1}>
+              {email}
+            </Text>
+          </View>
+          <NavChevron />
+        </Pressable>
 
         <Text style={styles.sectionLabel}>Your habits</Text>
         {habits.length === 0 ? (
@@ -36,7 +57,7 @@ export default function ManageScreen({ navigation }: Props) {
                   {h.reminderTime ? ` · ⏰ ${formatTime(h.reminderTime)}` : ''}
                 </Text>
               </View>
-              <Text style={styles.chevron}>›</Text>
+              <NavChevron />
             </Pressable>
           ))
         )}
@@ -49,19 +70,29 @@ export default function ManageScreen({ navigation }: Props) {
 
         <Text style={styles.sectionLabel}>App</Text>
         <Pressable style={styles.linkRow} onPress={() => navigation.navigate('Challenges')}>
-          <Text style={styles.linkEmoji}>🏆</Text>
+          <Ionicons name="trophy-outline" size={20} color={colors.textMuted} style={styles.linkIcon} />
           <Text style={styles.linkText}>Challenges</Text>
-          <Text style={styles.chevron}>›</Text>
+          <NavChevron />
         </Pressable>
         <Pressable style={styles.linkRow} onPress={() => navigation.navigate('Settings')}>
-          <Text style={styles.linkEmoji}>🔔</Text>
+          <Ionicons
+            name="notifications-outline"
+            size={20}
+            color={colors.textMuted}
+            style={styles.linkIcon}
+          />
           <Text style={styles.linkText}>Notifications</Text>
-          <Text style={styles.chevron}>›</Text>
+          <NavChevron />
         </Pressable>
         <Pressable style={styles.linkRow} onPress={() => navigation.navigate('DevTools')}>
-          <Text style={styles.linkEmoji}>🛠</Text>
+          <Ionicons
+            name="construct-outline"
+            size={20}
+            color={colors.textMuted}
+            style={styles.linkIcon}
+          />
           <Text style={styles.linkText}>Developer tools</Text>
-          <Text style={styles.chevron}>›</Text>
+          <NavChevron />
         </Pressable>
       </ScrollView>
     </SafeAreaView>
@@ -81,6 +112,19 @@ function createStyles(colors: ThemeColors) {
   flex: { flex: 1 },
   content: { padding: 20, paddingBottom: 40 },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    marginTop: 16,
+  },
+  profileName: { fontSize: 16, fontWeight: '700', color: colors.text },
+  profileEmail: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   sectionLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginTop: 24, marginBottom: 10 },
   emptyText: { fontSize: 14, color: colors.textFaint },
   row: {
@@ -96,7 +140,6 @@ function createStyles(colors: ThemeColors) {
   emoji: { fontSize: 22, marginRight: 12 },
   name: { fontSize: 15, fontWeight: '600', color: colors.text },
   meta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
-  chevron: { fontSize: 22, color: colors.textFaint, marginLeft: 6 },
   addButton: {
     marginTop: 6,
     borderRadius: 12,
@@ -117,7 +160,7 @@ function createStyles(colors: ThemeColors) {
     padding: 14,
     marginBottom: 8,
   },
-  linkEmoji: { fontSize: 20, marginRight: 12 },
+  linkIcon: { marginRight: 12 },
   linkText: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
   });
 }

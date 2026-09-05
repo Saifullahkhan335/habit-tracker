@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { FlatList, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import NavChevron from '../components/NavChevron';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
@@ -108,7 +110,7 @@ export default function HistoryScreen({ navigation }: Props) {
               <Text style={styles.name}>{item.name}</Text>
               <Text style={styles.meta}>🔥 {currentStreak(item, state.logs)} day streak</Text>
             </View>
-            <Text style={styles.chevron}>›</Text>
+            <NavChevron />
           </Pressable>
         )}
       />
@@ -168,6 +170,5 @@ function createStyles(colors: ThemeColors) {
   emoji: { fontSize: 24, marginRight: 12 },
   name: { fontSize: 16, fontWeight: '600', color: colors.text },
   meta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
-  chevron: { fontSize: 22, color: colors.textFaint, marginLeft: 6 },
   });
 }

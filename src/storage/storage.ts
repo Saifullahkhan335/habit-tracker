@@ -14,7 +14,7 @@ function storageKey(userId: string): string {
 // @react-native-async-storage/async-storage ships no web implementation in
 // this version — its native-module calls never resolve on web, hanging the
 // app on the loading screen forever. Fall back to localStorage there.
-const storage =
+export const storage =
   Platform.OS === 'web'
     ? {
         getItem: async (key: string) => window.localStorage.getItem(key),

@@ -16,6 +16,7 @@ export type RootStackParamList = {
   CreateEditHabit: { habitId?: string } | undefined;
   HabitDetail: { habitId: string };
   Challenges: undefined;
+  Profile: undefined;
   Settings: undefined;
   DevTools: undefined;
 };

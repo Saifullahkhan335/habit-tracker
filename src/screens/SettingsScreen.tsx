@@ -1,11 +1,15 @@
 import { useMemo } from 'react';
-import { SafeAreaView, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Avatar from '../components/Avatar';
+import NavChevron from '../components/NavChevron';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import { useAuth } from '../features/auth/AuthContext';
 import { cancelAllReminders, requestPermissions } from '../features/notifications/notifications';
 import { useTheme, type ThemeMode } from '../state/ThemeContext';
+import { useFeedback } from '../state/FeedbackContext';
 import type { ThemeColors } from '../theme';
 
 type Props = RootScreenProps<'Settings'>;
@@ -23,13 +27,18 @@ const MODE_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: '⚙️ System' },
 ];
 
-export default function SettingsScreen({}: Props) {
+export default function SettingsScreen({ navigation }: Props) {
   const { colors, mode, setMode } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { state, updateSettings } = useApp();
-  const { session, signOut } = useAuth();
+  const { session } = useAuth();
+  const { haptics, sound, setHaptics, setSound } = useFeedback();
   const { habits, settings } = state;
   const reminders = habits.filter((h) => !h.archived && h.reminderTime);
+
+  const email = session?.user.email ?? '';
+  const name = (session?.user.user_metadata?.full_name as string | undefined) ?? '';
+  const avatarUrl = (session?.user.user_metadata?.avatar_url as string | undefined) ?? null;
 
   const handleToggle = async (value: boolean) => {
     if (value) {
@@ -46,6 +55,18 @@ export default function SettingsScreen({}: Props) {
       <View style={styles.content}>
         <Text style={styles.title}>Settings</Text>
 
+        <Text style={styles.sectionLabel}>Profile</Text>
+        <Pressable style={styles.profileCard} onPress={() => navigation.navigate('Profile')}>
+          <Avatar name={name} email={email} uri={avatarUrl} size={46} />
+          <View style={styles.flex}>
+            <Text style={styles.profileName}>{name || 'Your profile'}</Text>
+            <Text style={styles.profileEmail} numberOfLines={1}>
+              {email}
+            </Text>
+          </View>
+          <NavChevron />
+        </Pressable>
+
         <Text style={styles.sectionLabel}>Appearance</Text>
         <View style={styles.modeToggle}>
           {MODE_OPTIONS.map((opt) => (
@@ -60,6 +81,26 @@ export default function SettingsScreen({}: Props) {
           ))}
         </View>
 
+        <Text style={styles.sectionLabel}>Tap feedback</Text>
+        <View style={styles.rowGroup}>
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>Haptics</Text>
+              <Text style={styles.rowSubtitle}>A light buzz when you tap</Text>
+            </View>
+            <Switch value={haptics} onValueChange={setHaptics} />
+          </View>
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>Sound</Text>
+              <Text style={styles.rowSubtitle}>A soft click when you tap</Text>
+            </View>
+            <Switch value={sound} onValueChange={setSound} />
+          </View>
+        </View>
+        <Text style={styles.hint}>Saved on this device only — it doesn't sync to your other devices.</Text>
+
+        <Text style={styles.sectionLabel}>Notifications</Text>
         <View style={styles.row}>
           <View style={styles.flex}>
             <Text style={styles.rowTitle}>Daily reminders</Text>
@@ -84,17 +125,6 @@ export default function SettingsScreen({}: Props) {
             </View>
           ))
         )}
-
-        <Text style={styles.sectionLabel}>Account</Text>
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Text style={styles.rowTitle}>Signed in as</Text>
-            <Text style={styles.rowSubtitle}>{session?.user.email}</Text>
-          </View>
-        </View>
-        <Pressable style={styles.signOutBtn} onPress={() => signOut()}>
-          <Text style={styles.signOutText}>Log out</Text>
-        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -106,6 +136,19 @@ function createStyles(colors: ThemeColors) {
   content: { padding: 20 },
   flex: { flex: 1 },
   title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 20 },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+    marginBottom: 4,
+  },
+  profileName: { fontSize: 16, fontWeight: '700', color: colors.text },
+  profileEmail: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   modeToggle: {
     flexDirection: 'row',
     backgroundColor: colors.chipBg,
@@ -118,6 +161,7 @@ function createStyles(colors: ThemeColors) {
   modeChipSelected: { backgroundColor: colors.accent },
   modeChipText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
   modeChipTextSelected: { color: colors.accentText },
+  rowGroup: { gap: 8 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -141,14 +185,5 @@ function createStyles(colors: ThemeColors) {
   },
   reminderName: { fontSize: 14, color: colors.text },
   reminderTime: { fontSize: 14, color: colors.textMuted, fontWeight: '600' },
-  signOutBtn: {
-    marginTop: 20,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  signOutText: { color: colors.danger, fontWeight: '700', fontSize: 14 },
   });
 }
