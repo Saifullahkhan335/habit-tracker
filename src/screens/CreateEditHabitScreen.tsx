@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -8,19 +7,23 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import type { HabitType } from '../types';
 import { useApp } from '../state/AppContext';
 import { requestPermissions } from '../features/notifications/notifications';
 import ReminderTimePicker from '../components/ReminderTimePicker';
 import ConfirmModal from '../components/ConfirmModal';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 const EMOJI_OPTIONS = ['💧', '📖', '🏃', '🧘', '🥗', '😴', '✍️', '🎯', '💊', '🚭'];
 
 type Props = RootScreenProps<'CreateEditHabit'>;
 
 export default function CreateEditHabitScreen({ navigation, route }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { state, addHabit, updateHabit, archiveHabit, updateSettings } = useApp();
   const existing = route.params?.habitId
     ? state.habits.find((h) => h.id === route.params!.habitId)
@@ -152,7 +155,8 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 24, paddingBottom: 40 },
   title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 8 },
@@ -215,4 +219,5 @@ const styles = StyleSheet.create({
   ctaText: { color: colors.accentText, fontSize: 16, fontWeight: '700' },
   deleteBtn: { marginTop: 16, alignItems: 'center', paddingVertical: 10 },
   deleteText: { color: colors.danger, fontWeight: '600', fontSize: 14 },
-});
+  });
+}

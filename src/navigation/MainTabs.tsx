@@ -4,7 +4,7 @@ import type { MainTabParamList } from './types';
 import HabitsStack from './HabitsStack';
 import HistoryStack from './HistoryStack';
 import ManageStack from './ManageStack';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -16,6 +16,8 @@ function TabIcon({ emoji }: { emoji: string }) {
 // rendering a screen directly, so the bottom tab bar stays visible even when
 // you push into habit detail, edit, challenges, settings, or dev tools.
 export default function MainTabs() {
+  const { colors } = useTheme();
+
   return (
     <Tab.Navigator
       screenOptions={{

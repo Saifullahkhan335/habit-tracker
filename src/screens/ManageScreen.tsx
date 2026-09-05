@@ -1,11 +1,16 @@
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = RootScreenProps<'ManageHome'>;
 
 export default function ManageScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { state } = useApp();
   const habits = state.habits.filter((h) => !h.archived);
 
@@ -70,7 +75,8 @@ function formatTime(time: string): string {
   return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   content: { padding: 20, paddingBottom: 40 },
@@ -113,4 +119,5 @@ const styles = StyleSheet.create({
   },
   linkEmoji: { fontSize: 20, marginRight: 12 },
   linkText: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
-});
+  });
+}

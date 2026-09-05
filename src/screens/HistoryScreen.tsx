@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { FlatList, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import {
@@ -13,7 +14,8 @@ import {
 import ConsistencyGrid from '../components/ConsistencyGrid';
 import StatsRow from '../components/StatsRow';
 import HabitBarChart from '../components/HabitBarChart';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 const OVERALL_WEEKS = 18;
 const RANGE_OPTIONS = [7, 30] as const;
@@ -21,6 +23,8 @@ const RANGE_OPTIONS = [7, 30] as const;
 type Props = RootScreenProps<'HistoryHome'>;
 
 export default function HistoryScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { state } = useApp();
   const habits = state.habits.filter((h) => !h.archived);
   const weeks = overallActivityWeeks(state.habits, state.logs, OVERALL_WEEKS);
@@ -112,7 +116,8 @@ export default function HistoryScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   header: { paddingTop: 12, paddingBottom: 8 },
@@ -164,4 +169,5 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '600', color: colors.text },
   meta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   chevron: { fontSize: 22, color: colors.textFaint, marginLeft: 6 },
-});
+  });
+}

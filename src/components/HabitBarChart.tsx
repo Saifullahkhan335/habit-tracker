@@ -1,6 +1,8 @@
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { DailyHabitPoint } from '../features/habits/habitLogic';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type HabitMeta = { id: string; name: string; emoji: string };
 
@@ -32,6 +34,8 @@ function labelFor(date: string, index: number, total: number): string {
 }
 
 export default function HabitBarChart({ data, habits }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const total = data.length;
   const dense = total <= 7;
 
@@ -105,7 +109,8 @@ export default function HabitBarChart({ data, habits }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   emptyText: { fontSize: 13, color: colors.textFaint, textAlign: 'center', paddingVertical: 20 },
   chart: {
     flexDirection: 'row',
@@ -160,4 +165,5 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
   legendSwatch: { width: 10, height: 10, borderRadius: 3 },
   legendText: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
-});
+  });
+}

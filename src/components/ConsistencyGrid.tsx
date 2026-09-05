@@ -1,6 +1,8 @@
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { WeekColumn } from '../features/habits/habitLogic';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = {
   weeks: WeekColumn[];
@@ -15,6 +17,9 @@ const MONTH_ROW_HEIGHT = 16;
 const DAY_LABELS = ['M', '', 'W', '', 'F', '', ''];
 
 export default function ConsistencyGrid({ weeks, highlightDates }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <View style={styles.wrap}>
       <View style={styles.dayLabels}>
@@ -63,7 +68,8 @@ export default function ConsistencyGrid({ weeks, highlightDates }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   wrap: {
     flexDirection: 'row',
   },
@@ -118,4 +124,5 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.accent,
   },
-});
+  });
+}

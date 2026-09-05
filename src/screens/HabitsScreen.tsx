@@ -1,13 +1,18 @@
-import { FlatList, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { FlatList, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import { countOnDate, currentStreak, todayKey } from '../features/habits/habitLogic';
 import HabitRow from '../components/HabitRow';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = RootScreenProps<'HabitsHome'>;
 
 export default function HabitsScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { state, logHabit } = useApp();
   const { habits, logs, challenges } = state;
   const today = todayKey();
@@ -86,7 +91,8 @@ export default function HabitsScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
@@ -125,4 +131,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addButtonText: { color: colors.accentText, fontWeight: '700', fontSize: 15 },
-});
+  });
+}

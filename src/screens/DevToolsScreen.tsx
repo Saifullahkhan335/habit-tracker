@@ -1,16 +1,20 @@
-import { useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import { useReward } from '../features/reward/RewardContext';
 import { advanceDays, getNow, isOverridden, setOverrideDate } from '../dev/clock';
 import { dateKey } from '../features/habits/habitLogic';
 import ConfirmModal from '../components/ConfirmModal';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = RootScreenProps<'DevTools'>;
 
 export default function DevToolsScreen({}: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { state, refresh, resetAll } = useApp();
   const { celebrate } = useReward();
   const [, forceRender] = useState(0);
@@ -113,7 +117,8 @@ export default function DevToolsScreen({}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingBottom: 40 },
   title: { fontSize: 24, fontWeight: '700', color: colors.text },
@@ -167,4 +172,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   resetBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 14 },
-});
+  });
+}

@@ -1,5 +1,8 @@
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { useMemo } from 'react';
+import { StyleSheet, Switch, Text, View } from 'react-native';
+import Pressable from './Pressable';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = {
   value: string | null; // "HH:mm", 24h
@@ -18,6 +21,8 @@ function format(hour: number, minute: number): string {
 }
 
 export default function ReminderTimePicker({ value, onChange }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const enabled = value !== null;
   const { hour, minute } = parse(value);
   const hour12 = hour % 12 === 0 ? 12 : hour % 12;
@@ -64,6 +69,9 @@ export default function ReminderTimePicker({ value, onChange }: Props) {
 }
 
 function Stepper({ value, onDec, onInc }: { value: string; onDec: () => void; onInc: () => void }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <View style={styles.stepper}>
       <Pressable onPress={onDec} style={styles.stepBtn}>
@@ -77,7 +85,8 @@ function Stepper({ value, onDec, onInc }: { value: string; onDec: () => void; on
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -119,4 +128,5 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   periodText: { fontSize: 14, fontWeight: '700', color: colors.text },
-});
+  });
+}

@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import type { HabitType } from '../types';
 import { useApp } from '../state/AppContext';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 const MIN_SELECTION = 3;
 
@@ -26,6 +28,8 @@ const PRESETS: Preset[] = [
 type Props = NativeStackScreenProps<RootStackParamList, 'Onboarding'>;
 
 export default function OnboardingScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { addHabit, startChallenge, completeOnboarding } = useApp();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const finishedRef = useRef(false);
@@ -119,7 +123,8 @@ export default function OnboardingScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 24, paddingBottom: 12 },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
@@ -175,4 +180,5 @@ const styles = StyleSheet.create({
   ctaTextDisabled: { color: colors.textMuted },
   skipBtn: { marginTop: 12, alignItems: 'center', paddingVertical: 8 },
   skipText: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
-});
+  });
+}

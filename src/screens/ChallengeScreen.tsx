@@ -1,16 +1,20 @@
-import { useRef, useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import type { Challenge, Habit } from '../types';
 import { useApp } from '../state/AppContext';
 import ConfirmModal from '../components/ConfirmModal';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 const LENGTH_PRESETS = [3, 7, 14, 21, 30];
 
 type Props = RootScreenProps<'Challenges'>;
 
 export default function ChallengeScreen({}: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { state, startChallenge, claimChallengeReward, cancelChallenge } = useApp();
   const { habits, challenges } = state;
 
@@ -219,7 +223,8 @@ export default function ChallengeScreen({}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingBottom: 40 },
   title: { fontSize: 24, fontWeight: '700', color: colors.text },
@@ -332,4 +337,5 @@ const styles = StyleSheet.create({
   pastRowStatus: { fontSize: 13, fontWeight: '600', color: colors.danger },
   pastRowStatusDone: { color: colors.success },
   pastRowStatusCancelled: { color: colors.textFaint },
-});
+  });
+}

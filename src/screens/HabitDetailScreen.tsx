@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo } from 'react';
+import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import {
@@ -11,13 +12,16 @@ import {
 } from '../features/habits/habitLogic';
 import ConsistencyGrid from '../components/ConsistencyGrid';
 import StatsRow from '../components/StatsRow';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 const ACTIVITY_WEEKS = 18;
 
 type Props = RootScreenProps<'HabitDetail'>;
 
 export default function HabitDetailScreen({ navigation, route }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { state } = useApp();
   const habit = state.habits.find((h) => h.id === route.params.habitId);
 
@@ -114,7 +118,8 @@ export default function HabitDetailScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   content: { padding: 20, paddingBottom: 40 },
@@ -158,4 +163,5 @@ const styles = StyleSheet.create({
   },
   historyDate: { fontSize: 14, color: colors.text },
   historyCount: { fontSize: 14, color: colors.textMuted },
-});
+  });
+}

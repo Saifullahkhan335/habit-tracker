@@ -1,5 +1,8 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { useMemo } from 'react';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+import Pressable from './Pressable';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = {
   visible: boolean;
@@ -26,6 +29,9 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
 }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable style={styles.backdrop} onPress={onCancel}>
@@ -48,7 +54,8 @@ export default function ConfirmModal({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(17, 24, 39, 0.45)',
@@ -84,4 +91,5 @@ const styles = StyleSheet.create({
   },
   confirmBtnDestructive: { backgroundColor: colors.danger },
   confirmText: { fontSize: 14, fontWeight: '700', color: colors.accentText },
-});
+  });
+}

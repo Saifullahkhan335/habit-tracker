@@ -1,5 +1,7 @@
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = {
   streak: number;
@@ -8,6 +10,9 @@ type Props = {
 };
 
 export default function StatsRow({ streak, best, avgPercent }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <View style={styles.row}>
       <View style={styles.card}>
@@ -29,7 +34,8 @@ export default function StatsRow({ streak, best, avgPercent }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   card: {
     flex: 1,
@@ -44,4 +50,5 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 18, marginBottom: 4 },
   value: { fontSize: 20, fontWeight: '700', color: colors.text },
   label: { fontSize: 11, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
-});
+  });
+}

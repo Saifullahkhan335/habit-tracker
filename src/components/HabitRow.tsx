@@ -1,7 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Pressable from './Pressable';
 import type { Habit } from '../types';
 import StreakBadge from './StreakBadge';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 type Props = {
   habit: Habit;
@@ -12,6 +15,8 @@ type Props = {
 };
 
 export default function HabitRow({ habit, todayCount, streak, onPress, onLogDelta }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const done = todayCount >= habit.targetCount;
 
   return (
@@ -54,7 +59,8 @@ export default function HabitRow({ habit, todayCount, streak, onPress, onLogDelt
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   flex: { flex: 1 },
   row: {
     flexDirection: 'row',
@@ -85,7 +91,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   nameDone: {
-    color: '#065f46',
+    color: colors.success,
   },
   progress: {
     fontSize: 13,
@@ -136,4 +142,5 @@ const styles = StyleSheet.create({
   stepBtnTextDisabled: {
     color: colors.textFaint,
   },
-});
+  });
+}

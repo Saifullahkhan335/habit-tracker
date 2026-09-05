@@ -1,22 +1,25 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import Pressable from '../../components/Pressable';
 import type { RootScreenProps } from '../../navigation/types';
-import { colors } from '../../theme';
+import { useTheme } from '../../state/ThemeContext';
+import type { ThemeColors } from '../../theme';
 import { useAuth } from '../../features/auth/AuthContext';
 
 type Props = RootScreenProps<'SignIn'>;
 
 export default function SignInScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -85,7 +88,8 @@ export default function SignInScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   content: { flex: 1, justifyContent: 'center', padding: 24 },
@@ -114,4 +118,5 @@ const styles = StyleSheet.create({
   ctaText: { color: colors.accentText, fontSize: 16, fontWeight: '700' },
   linkRow: { marginTop: 20, alignItems: 'center' },
   linkText: { color: colors.textMuted, fontSize: 14 },
-});
+  });
+}

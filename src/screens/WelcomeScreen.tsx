@@ -1,6 +1,9 @@
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
-import { colors } from '../theme';
+import { useTheme } from '../state/ThemeContext';
+import type { ThemeColors } from '../theme';
 
 const STEPS: { emoji: string; title: string; body: string }[] = [
   {
@@ -28,6 +31,9 @@ const STEPS: { emoji: string; title: string; body: string }[] = [
 type Props = RootScreenProps<'Welcome'>;
 
 export default function WelcomeScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -52,7 +58,8 @@ export default function WelcomeScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 24, paddingBottom: 12 },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
@@ -79,4 +86,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ctaText: { color: colors.accentText, fontSize: 16, fontWeight: '700' },
-});
+  });
+}
