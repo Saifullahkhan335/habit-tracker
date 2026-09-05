@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';

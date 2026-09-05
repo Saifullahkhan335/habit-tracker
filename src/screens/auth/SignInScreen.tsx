@@ -3,12 +3,12 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Pressable from '../../components/Pressable';
 import type { RootScreenProps } from '../../navigation/types';
 import { useTheme } from '../../state/ThemeContext';

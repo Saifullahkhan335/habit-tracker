@@ -3,12 +3,12 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Pressable from '../../components/Pressable';
 import type { RootScreenProps } from '../../navigation/types';
 import { useTheme } from '../../state/ThemeContext';
@@ -21,6 +21,7 @@ export default function SignUpScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { signUp } = useAuth();
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -30,12 +31,12 @@ export default function SignUpScreen({ navigation }: Props) {
   // screen has to tell the user to go check their inbox itself.
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
 
-  const canSubmit = email.trim().length > 0 && password.length >= 6 && !submitting;
+  const canSubmit = name.trim().length > 0 && email.trim().length > 0 && password.length >= 6 && !submitting;
 
   const onSubmit = async () => {
     setError(null);
     setSubmitting(true);
-    const { error: signUpError } = await signUp(email.trim(), password);
+    const { error: signUpError } = await signUp(email.trim(), password, name.trim());
     setSubmitting(false);
     if (signUpError) {
       setError(signUpError);
@@ -59,6 +60,15 @@ export default function SignUpScreen({ navigation }: Props) {
             </Text>
           ) : (
             <>
+              <TextInput
+                style={styles.input}
+                placeholder="Full name"
+                placeholderTextColor={colors.textFaint}
+                autoCapitalize="words"
+                textContentType="name"
+                value={name}
+                onChangeText={setName}
+              />
               <TextInput
                 style={styles.input}
                 placeholder="Email"
