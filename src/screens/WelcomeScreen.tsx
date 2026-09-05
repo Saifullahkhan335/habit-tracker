@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useTheme } from '../state/ThemeContext';
@@ -36,7 +36,7 @@ export default function WelcomeScreen({ navigation }: Props) {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>How this app works</Text>
         <Text style={styles.subtitle}>The whole app in four steps.</Text>
@@ -55,7 +55,7 @@ export default function WelcomeScreen({ navigation }: Props) {
       <Pressable style={styles.cta} onPress={() => navigation.replace('Onboarding')}>
         <Text style={styles.ctaText}>Let's pick your habits</Text>
       </Pressable>
-    </SafeAreaView>
+    </Screen>
   );
 }
 

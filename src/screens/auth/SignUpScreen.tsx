@@ -8,12 +8,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../../components/Screen';
 import Pressable from '../../components/Pressable';
 import type { RootScreenProps } from '../../navigation/types';
 import { useTheme } from '../../state/ThemeContext';
 import type { ThemeColors } from '../../theme';
 import { useAuth } from '../../features/auth/AuthContext';
+import { MIN_PASSWORD_LENGTH, emailError, isValidEmail, passwordError } from '../../features/auth/validation';
+import { feedback } from '../../features/feedback/feedback';
 
 type Props = RootScreenProps<'SignUp'>;
 
@@ -31,22 +33,41 @@ export default function SignUpScreen({ navigation }: Props) {
   // screen has to tell the user to go check their inbox itself.
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
 
-  const canSubmit = name.trim().length > 0 && email.trim().length > 0 && password.length >= 6 && !submitting;
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+
+  const emailFieldError = emailTouched ? emailError(email) : null;
+  const passwordFieldError = passwordTouched ? passwordError(password) : null;
+
+  const canSubmit =
+    name.trim().length > 0 &&
+    isValidEmail(email) &&
+    password.length >= MIN_PASSWORD_LENGTH &&
+    !submitting;
 
   const onSubmit = async () => {
+    setEmailTouched(true);
+    setPasswordTouched(true);
+    if (!isValidEmail(email)) {
+      setError('Enter a valid email address to create your account.');
+      feedback('error');
+      return;
+    }
     setError(null);
     setSubmitting(true);
     const { error: signUpError } = await signUp(email.trim(), password, name.trim());
     setSubmitting(false);
     if (signUpError) {
       setError(signUpError);
+      feedback('error');
       return;
     }
+    feedback('success');
     setAwaitingConfirmation(true);
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -70,7 +91,7 @@ export default function SignUpScreen({ navigation }: Props) {
                 onChangeText={setName}
               />
               <TextInput
-                style={styles.input}
+                style={[styles.input, emailFieldError && styles.inputInvalid]}
                 placeholder="Email"
                 placeholderTextColor={colors.textFaint}
                 autoCapitalize="none"
@@ -79,16 +100,23 @@ export default function SignUpScreen({ navigation }: Props) {
                 textContentType="emailAddress"
                 value={email}
                 onChangeText={setEmail}
+                onBlur={() => setEmailTouched(true)}
               />
+              {emailFieldError ? <Text style={styles.fieldError}>{emailFieldError}</Text> : null}
               <TextInput
-                style={styles.input}
-                placeholder="Password (min. 6 characters)"
+                style={[styles.input, passwordFieldError && styles.inputInvalid]}
+                placeholder={`Password (min. ${MIN_PASSWORD_LENGTH} characters)`}
                 placeholderTextColor={colors.textFaint}
                 secureTextEntry
                 textContentType="newPassword"
                 value={password}
                 onChangeText={setPassword}
+                onBlur={() => setPasswordTouched(true)}
+                onSubmitEditing={onSubmit}
               />
+              {passwordFieldError ? (
+                <Text style={styles.fieldError}>{passwordFieldError}</Text>
+              ) : null}
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -110,7 +138,7 @@ export default function SignUpScreen({ navigation }: Props) {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -132,6 +160,8 @@ function createStyles(colors: ThemeColors) {
     color: colors.text,
     marginBottom: 12,
   },
+  inputInvalid: { borderColor: colors.danger },
+  fieldError: { color: colors.danger, fontSize: 13, marginTop: -6, marginBottom: 10 },
   error: { color: colors.danger, fontSize: 14, marginTop: 4, marginBottom: 8 },
   success: {
     color: colors.success,

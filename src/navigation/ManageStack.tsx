@@ -4,6 +4,7 @@ import ManageScreen from '../screens/ManageScreen';
 import CreateEditHabitScreen from '../screens/CreateEditHabitScreen';
 import ChallengeScreen from '../screens/ChallengeScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import ChangePasswordScreen from '../screens/auth/ChangePasswordScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import DevToolsScreen from '../screens/DevToolsScreen';
 
@@ -27,6 +28,11 @@ export default function ManageStack() {
         name="Profile"
         component={ProfileScreen}
         options={{ headerShown: true, title: 'Profile' }}
+      />
+      <Stack.Screen
+        name="ChangePassword"
+        component={ChangePasswordScreen}
+        options={{ headerShown: true, title: 'Password' }}
       />
       <Stack.Screen
         name="Settings"

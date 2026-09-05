@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Pressable from '../components/Pressable';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
@@ -76,7 +76,7 @@ export default function OnboardingScreen({ navigation }: Props) {
   const handleSkip = () => finish();
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Pick a few habits to start</Text>
         <Text style={styles.subtitle}>
@@ -120,7 +120,7 @@ export default function OnboardingScreen({ navigation }: Props) {
           <Text style={styles.skipText}>Skip for now</Text>
         </Pressable>
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 

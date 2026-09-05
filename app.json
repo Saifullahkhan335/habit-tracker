@@ -3,6 +3,7 @@
     "name": "Habit Tracker",
     "slug": "test_project_claude_antigravity",
     "version": "1.0.0",
+    "scheme": "habittracker",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

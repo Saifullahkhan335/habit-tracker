@@ -6,7 +6,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import type { HabitType } from '../types';
@@ -67,7 +67,7 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{existing ? 'Edit habit' : 'New habit'}</Text>
 
@@ -151,7 +151,7 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
           onCancel={() => setConfirmingDelete(false)}
         />
       )}
-    </SafeAreaView>
+    </Screen>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import Avatar from '../components/Avatar';
 import ConfirmModal from '../components/ConfirmModal';
@@ -11,6 +11,7 @@ import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import { useAuth } from '../features/auth/AuthContext';
 import { pickAndUploadAvatar, removeAvatar } from '../features/profile/avatarUpload';
+import { feedback } from '../features/feedback/feedback';
 import {
   overall30dAvgPercent,
   overallCurrentStreak,
@@ -102,8 +103,10 @@ export default function ProfileScreen({ navigation }: Props) {
     setSavingName(false);
     if (error) {
       setSaveError(error);
+      feedback('error');
       return;
     }
+    feedback('success');
     setEditingName(false);
   };
 
@@ -116,10 +119,16 @@ export default function ProfileScreen({ navigation }: Props) {
       if (result.status === 'cancelled') return;
       if (result.status === 'error') {
         setPhotoError(result.message);
+        feedback('error');
         return;
       }
       const { error } = await updateProfile({ avatarUrl: result.url });
-      if (error) setPhotoError(error);
+      if (error) {
+        setPhotoError(error);
+        feedback('error');
+        return;
+      }
+      feedback('success');
     } finally {
       setBusyPhoto(false);
     }
@@ -145,7 +154,7 @@ export default function ProfileScreen({ navigation }: Props) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <Pressable onPress={changePhoto} disabled={busyPhoto} style={styles.avatarWrap}>
@@ -238,6 +247,18 @@ export default function ProfileScreen({ navigation }: Props) {
           />
         </View>
 
+        <Text style={styles.sectionLabel}>Security</Text>
+        <Pressable style={styles.linkRow} onPress={() => navigation.navigate('ChangePassword')}>
+          <Ionicons
+            name="lock-closed-outline"
+            size={20}
+            color={colors.textMuted}
+            style={styles.linkIcon}
+          />
+          <Text style={styles.linkText}>Change password</Text>
+          <NavChevron />
+        </Pressable>
+
         <Text style={styles.sectionLabel}>Preferences</Text>
         <Pressable style={styles.linkRow} onPress={() => navigation.navigate('Settings')}>
           <Ionicons
@@ -267,7 +288,7 @@ export default function ProfileScreen({ navigation }: Props) {
         }}
         onCancel={() => setConfirmingSignOut(false)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 

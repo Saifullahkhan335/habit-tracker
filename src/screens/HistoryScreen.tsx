@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import NavChevron from '../components/NavChevron';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
@@ -40,7 +40,7 @@ export default function HistoryScreen({ navigation }: Props) {
       : Math.round((allRatios.reduce((sum, r) => sum + r, 0) / allRatios.length) * 100);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <FlatList
         data={habits}
         keyExtractor={(item) => item.id}
@@ -71,6 +71,7 @@ export default function HistoryScreen({ navigation }: Props) {
                 {RANGE_OPTIONS.map((n) => (
                   <Pressable
                     key={n}
+                    feedback="selection"
                     onPress={() => setRangeDays(n)}
                     style={[styles.rangeChip, rangeDays === n && styles.rangeChipSelected]}>
                     <Text
@@ -114,7 +115,7 @@ export default function HistoryScreen({ navigation }: Props) {
           </Pressable>
         )}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 

@@ -8,12 +8,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../../components/Screen';
 import Pressable from '../../components/Pressable';
 import type { RootScreenProps } from '../../navigation/types';
 import { useTheme } from '../../state/ThemeContext';
 import type { ThemeColors } from '../../theme';
 import { useAuth } from '../../features/auth/AuthContext';
+import { emailError, isValidEmail } from '../../features/auth/validation';
+import { feedback } from '../../features/feedback/feedback';
 
 type Props = RootScreenProps<'SignIn'>;
 
@@ -25,19 +27,30 @@ export default function SignInScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
 
-  const canSubmit = email.trim().length > 0 && password.length > 0 && !submitting;
+  const fieldError = emailTouched ? emailError(email) : null;
+  const canSubmit = isValidEmail(email) && password.length > 0 && !submitting;
 
   const onSubmit = async () => {
+    setEmailTouched(true);
+    if (!isValidEmail(email)) {
+      setError('Enter a valid email address to log in.');
+      feedback('error');
+      return;
+    }
     setError(null);
     setSubmitting(true);
     const { error: signInError } = await signIn(email.trim(), password);
     setSubmitting(false);
-    if (signInError) setError(signInError);
+    if (signInError) {
+      setError(signInError);
+      feedback('error');
+    }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -46,7 +59,7 @@ export default function SignInScreen({ navigation }: Props) {
           <Text style={styles.subtitle}>Log in to sync your habits.</Text>
 
           <TextInput
-            style={styles.input}
+            style={[styles.input, fieldError && styles.inputInvalid]}
             placeholder="Email"
             placeholderTextColor={colors.textFaint}
             autoCapitalize="none"
@@ -55,7 +68,9 @@ export default function SignInScreen({ navigation }: Props) {
             textContentType="emailAddress"
             value={email}
             onChangeText={setEmail}
+            onBlur={() => setEmailTouched(true)}
           />
+          {fieldError ? <Text style={styles.fieldError}>{fieldError}</Text> : null}
           <TextInput
             style={styles.input}
             placeholder="Password"
@@ -64,7 +79,14 @@ export default function SignInScreen({ navigation }: Props) {
             textContentType="password"
             value={password}
             onChangeText={setPassword}
+            onSubmitEditing={onSubmit}
           />
+
+          <Pressable
+            style={styles.forgotRow}
+            onPress={() => navigation.navigate('ForgotPassword')}>
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </Pressable>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -84,7 +106,7 @@ export default function SignInScreen({ navigation }: Props) {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -106,6 +128,10 @@ function createStyles(colors: ThemeColors) {
     color: colors.text,
     marginBottom: 12,
   },
+  inputInvalid: { borderColor: colors.danger },
+  fieldError: { color: colors.danger, fontSize: 13, marginTop: -6, marginBottom: 10 },
+  forgotRow: { alignSelf: 'flex-end', paddingVertical: 4 },
+  forgotText: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
   error: { color: colors.danger, fontSize: 14, marginTop: 4, marginBottom: 8 },
   cta: {
     backgroundColor: colors.accent,

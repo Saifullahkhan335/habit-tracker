@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
@@ -26,7 +26,7 @@ export default function HabitsScreen({ navigation }: Props) {
   const activeChallenges = challenges.filter((c) => c.status === 'active');
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View>
@@ -89,7 +89,7 @@ export default function HabitsScreen({ navigation }: Props) {
         onPress={() => navigation.navigate('CreateEditHabit', undefined)}>
         <Text style={styles.addButtonText}>+ Add habit</Text>
       </Pressable>
-    </SafeAreaView>
+    </Screen>
   );
 }
 

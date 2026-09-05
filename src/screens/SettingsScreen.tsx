@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Avatar from '../components/Avatar';
 import NavChevron from '../components/NavChevron';
 import Pressable from '../components/Pressable';
@@ -10,6 +10,7 @@ import { useAuth } from '../features/auth/AuthContext';
 import { cancelAllReminders, requestPermissions } from '../features/notifications/notifications';
 import { useTheme, type ThemeMode } from '../state/ThemeContext';
 import { useFeedback } from '../state/FeedbackContext';
+import { feedback } from '../features/feedback/feedback';
 import type { ThemeColors } from '../theme';
 
 type Props = RootScreenProps<'Settings'>;
@@ -40,7 +41,25 @@ export default function SettingsScreen({ navigation }: Props) {
   const name = (session?.user.user_metadata?.full_name as string | undefined) ?? '';
   const avatarUrl = (session?.user.user_metadata?.avatar_url as string | undefined) ?? null;
 
+  // Switches fire their feedback here rather than through Pressable, since
+  // the direction of the flip is what decides which one plays. The new
+  // setting applies before the cue does, so turning a channel on confirms
+  // itself immediately, and turning one off goes quiet on that channel —
+  // which is the honest confirmation that it took effect.
+  const toggleHaptics = (value: boolean) => {
+    setHaptics(value);
+    if (value) feedback('toggleOn');
+    else feedback('toggleOff');
+  };
+
+  const toggleSound = (value: boolean) => {
+    setSound(value);
+    if (value) feedback('toggleOn');
+    else feedback('toggleOff');
+  };
+
   const handleToggle = async (value: boolean) => {
+    feedback(value ? 'toggleOn' : 'toggleOff');
     if (value) {
       const granted = await requestPermissions();
       updateSettings({ notificationsEnabled: granted });
@@ -51,7 +70,7 @@ export default function SettingsScreen({ navigation }: Props) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <View style={styles.content}>
         <Text style={styles.title}>Settings</Text>
 
@@ -72,6 +91,7 @@ export default function SettingsScreen({ navigation }: Props) {
           {MODE_OPTIONS.map((opt) => (
             <Pressable
               key={opt.value}
+              feedback="selection"
               onPress={() => setMode(opt.value)}
               style={[styles.modeChip, mode === opt.value && styles.modeChipSelected]}>
               <Text style={[styles.modeChipText, mode === opt.value && styles.modeChipTextSelected]}>
@@ -88,14 +108,14 @@ export default function SettingsScreen({ navigation }: Props) {
               <Text style={styles.rowTitle}>Haptics</Text>
               <Text style={styles.rowSubtitle}>A light buzz when you tap</Text>
             </View>
-            <Switch value={haptics} onValueChange={setHaptics} />
+            <Switch value={haptics} onValueChange={toggleHaptics} />
           </View>
           <View style={styles.row}>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>Sound</Text>
               <Text style={styles.rowSubtitle}>A soft click when you tap</Text>
             </View>
-            <Switch value={sound} onValueChange={setSound} />
+            <Switch value={sound} onValueChange={toggleSound} />
           </View>
         </View>
         <Text style={styles.hint}>Saved on this device only — it doesn't sync to your other devices.</Text>
@@ -126,7 +146,7 @@ export default function SettingsScreen({ navigation }: Props) {
           ))
         )}
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 

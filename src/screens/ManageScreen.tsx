@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import Avatar from '../components/Avatar';
 import NavChevron from '../components/NavChevron';
@@ -25,7 +25,7 @@ export default function ManageScreen({ navigation }: Props) {
   const avatarUrl = (session?.user.user_metadata?.avatar_url as string | undefined) ?? null;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Manage</Text>
 
@@ -95,7 +95,7 @@ export default function ManageScreen({ navigation }: Props) {
           <NavChevron />
         </Pressable>
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 

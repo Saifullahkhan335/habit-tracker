@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
@@ -41,7 +41,7 @@ export default function DevToolsScreen({}: Props) {
   const activeChallenges = state.challenges.filter((c) => c.status === 'active');
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Developer tools</Text>
         <Text style={styles.subtitle}>
@@ -114,7 +114,7 @@ export default function DevToolsScreen({}: Props) {
         onConfirm={confirmReset}
         onCancel={() => setConfirmingReset(false)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 

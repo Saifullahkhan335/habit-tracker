@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Screen from '../components/Screen';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import type { Challenge, Habit } from '../types';
@@ -79,7 +79,7 @@ export default function ChallengeScreen({}: Props) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <Screen style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Challenges</Text>
 
@@ -220,7 +220,7 @@ export default function ChallengeScreen({}: Props) {
         onConfirm={confirmCancel}
         onCancel={() => setChallengeToCancel(null)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }
 
