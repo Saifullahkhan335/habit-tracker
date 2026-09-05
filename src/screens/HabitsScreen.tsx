@@ -5,6 +5,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
+import { useAuth } from '../features/auth/AuthContext';
 import { countOnDate, currentStreak, todayKey } from '../features/habits/habitLogic';
 import HabitRow from '../components/HabitRow';
 import { useTheme } from '../state/ThemeContext';
@@ -12,12 +13,31 @@ import type { ThemeColors } from '../theme';
 
 type Props = RootScreenProps<'HabitsHome'>;
 
+// Uses the device clock rather than the app's overridable dev clock: this is
+// about where the sun is for the person holding the phone, not which day the
+// habit data is being attributed to.
+function greetingFor(date: Date): string {
+  const hour = date.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export default function HabitsScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { state, logHabit } = useApp();
+  const { session } = useAuth();
   const { habits, logs, challenges } = state;
   const today = todayKey();
+
+  // Only the first word: "Good morning, Saifullah Khan" crowds the header,
+  // and a greeting is first-name territory anyway.
+  const fullName = (session?.user.user_metadata?.full_name as string | undefined) ?? '';
+  const firstName = fullName.trim().split(/\s+/)[0] ?? '';
+  const greeting = firstName
+    ? `${greetingFor(new Date())}, ${firstName}`
+    : greetingFor(new Date());
 
   const activeHabits = habits.filter((h) => !h.archived);
   const completedCount = activeHabits.filter((h) => countOnDate(h.id, logs, today) >= h.targetCount)
@@ -29,7 +49,10 @@ export default function HabitsScreen({ navigation }: Props) {
     <Screen style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <View>
+          <View style={styles.flex}>
+            <Text style={styles.greeting} numberOfLines={1}>
+              {greeting}
+            </Text>
             <Text style={styles.title}>Today</Text>
             <Text style={styles.subtitle}>
               {completedCount} / {activeHabits.length} done
@@ -99,6 +122,7 @@ function createStyles(colors: ThemeColors) {
   flex: { flex: 1 },
   header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
   headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  greeting: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginBottom: 2 },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
   subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
   iconBtn: {

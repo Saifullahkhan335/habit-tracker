@@ -1,11 +1,15 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Appearance, type ColorSchemeName } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { storage } from '../storage/storage';
 import { darkColors, lightColors, type ThemeColors } from '../theme';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ResolvedScheme = 'light' | 'dark';
 
+// Goes through the storage shim rather than AsyncStorage directly: that
+// package has no web implementation in this version, so its calls never
+// resolve there and the saved theme was silently dropped on every reload
+// (see the note in src/storage/storage.ts).
 const STORAGE_KEY = 'theme-mode';
 
 type ThemeContextValue = {
@@ -30,11 +34,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [systemScheme, setSystemScheme] = useState<SystemScheme>(() => Appearance.getColorScheme());
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then((stored) => {
-      if (stored === 'light' || stored === 'dark' || stored === 'system') {
-        setModeState(stored);
-      }
-    });
+    storage
+      .getItem(STORAGE_KEY)
+      .then((stored) => {
+        if (stored === 'light' || stored === 'dark' || stored === 'system') {
+          setModeState(stored);
+        }
+      })
+      .catch(() => {
+        // Keep the 'system' default rather than surfacing an unhandled
+        // rejection — an unreadable preference isn't worth an error.
+      });
   }, []);
 
   useEffect(() => {
@@ -50,7 +60,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setMode = (next: ThemeMode) => {
     setModeState(next);
-    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
+    storage.setItem(STORAGE_KEY, next).catch(() => {});
   };
 
   const toggleScheme = () => setMode(scheme === 'dark' ? 'light' : 'dark');
