@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import Constants from 'expo-constants';
 import Screen from '../components/Screen';
 import ConfirmModal from '../components/ConfirmModal';
 import Avatar from '../components/Avatar';
@@ -188,6 +189,9 @@ export default function SettingsScreen({ navigation }: Props) {
             {resetting ? 'Resetting…' : 'Reset all habits and data'}
           </Text>
         </Pressable>
+
+        {/* Shown so an installed build can be told apart from an older APK. */}
+        <Text style={styles.versionText}>Version {Constants.expoConfig?.version ?? 'unknown'}</Text>
       </ScrollView>
 
       <ConfirmModal
@@ -275,6 +279,7 @@ function createStyles(colors: ThemeColors) {
     marginTop: 4,
   },
   resetBtnDisabled: { opacity: 0.6 },
+  versionText: { fontSize: 12, color: colors.textFaint, textAlign: 'center', marginTop: 24 },
   resetBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 14 },
   });
 }
