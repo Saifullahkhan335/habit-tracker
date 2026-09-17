@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
+import { isInCall } from '../../../modules/call-state';
 
 // Tap feedback modelled on Apple's UIFeedbackGenerator vocabulary, where the
 // feedback describes *what happened* rather than how strong to buzz:
@@ -10,9 +11,8 @@ import * as Haptics from 'expo-haptics';
 //   UINotificationFeedbackGenerator -> 'success' | 'warning' | 'error'
 //
 // Call sites pick the meaning; this file owns how each one feels on each
-// platform. Android gets its own dedicated haptic constants rather than the
-// generic Vibrator fallback expo-haptics would otherwise use, which is the
-// difference between a considered tick and a buzz.
+// platform. Haptics fire in every ringer mode and during calls; sounds only
+// when the ringer is on and no call is active (see playSound).
 //
 // Deliberately module-level rather than a hook: every Pressable in the app
 // calls into here, and a context read in each one would re-render whole
@@ -86,9 +86,12 @@ function preloadSound(kind: FeedbackKind): AudioPlayer | null {
     created.volume = SOUND_VOLUME[kind];
     if (!audioModeSet) {
       audioModeSet = true;
-      // Without this a tap is silent on an iPhone with the ringer switch
-      // off, and mixWithOthers keeps it from pausing the user's music.
-      setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'mixWithOthers' }).catch(
+      // Sounds follow the phone's ringer: playsInSilentMode false puts iOS
+      // in the ambient category, which the mute switch silences, and makes
+      // expo-audio skip play() on Android unless the ringer mode is normal.
+      // So vibrate/silent mode gets the haptic alone, never a click.
+      // mixWithOthers keeps a tap from pausing the user's music.
+      setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(
         () => {}
       );
     }
@@ -102,6 +105,9 @@ function preloadSound(kind: FeedbackKind): AudioPlayer | null {
 }
 
 function playSound(kind: FeedbackKind): void {
+  // The ringer being on doesn't make a click welcome mid-call: it would play
+  // into the earpiece over the other person, or on top of a ringtone.
+  if (isInCall()) return;
   const p = preloadSound(kind);
   if (!p) return;
   try {
@@ -119,36 +125,30 @@ function playSound(kind: FeedbackKind): void {
 
 // --- haptics ---------------------------------------------------------------
 
-const { ImpactFeedbackStyle, NotificationFeedbackType, AndroidHaptics } = Haptics;
+const { ImpactFeedbackStyle, NotificationFeedbackType } = Haptics;
+
+// On Android every kind goes through expo-haptics' Vibrator-backed calls
+// rather than performAndroidHapticsAsync. The latter is View
+// performHapticFeedback, which the OS drops whenever the system "touch
+// feedback" setting is off (the default on many devices) and on some OEMs in
+// vibrate/silent ringer mode — taps clicked but never buzzed. The Vibrator
+// fires in every ringer mode and during calls. Its selection/Light/Soft
+// pulse is amplitude 30/255, too faint to feel on many Android motors, so
+// the light kinds use Medium there; iOS keeps the Taptic Engine's styles.
+const isAndroid = Platform.OS === 'android';
+const androidTap = () => Haptics.impactAsync(ImpactFeedbackStyle.Medium);
 
 function playHaptic(kind: FeedbackKind): void {
   const run = (p: Promise<void>) => {
     p.catch(() => {});
   };
 
-  if (Platform.OS === 'android') {
-    // Android's named haptic constants are tuned per-device by the OEM and
-    // feel far closer to their iOS counterparts than a raw vibration would.
-    const androidType: Record<FeedbackKind, Haptics.AndroidHaptics> = {
-      selection: AndroidHaptics.Segment_Tick,
-      press: AndroidHaptics.Keyboard_Tap,
-      toggleOn: AndroidHaptics.Toggle_On,
-      toggleOff: AndroidHaptics.Toggle_Off,
-      success: AndroidHaptics.Confirm,
-      warning: AndroidHaptics.Long_Press,
-      error: AndroidHaptics.Reject,
-      celebrate: AndroidHaptics.Confirm,
-    };
-    run(Haptics.performAndroidHapticsAsync(androidType[kind]));
-    return;
-  }
-
   switch (kind) {
     case 'selection':
-      run(Haptics.selectionAsync());
+      run(isAndroid ? androidTap() : Haptics.selectionAsync());
       return;
     case 'press':
-      run(Haptics.impactAsync(ImpactFeedbackStyle.Light));
+      run(isAndroid ? androidTap() : Haptics.impactAsync(ImpactFeedbackStyle.Light));
       return;
     // Rigid reads as a definite mechanical detent, which is what a switch
     // flipping should feel like — Light is too soft to register as a state
@@ -157,7 +157,7 @@ function playHaptic(kind: FeedbackKind): void {
       run(Haptics.impactAsync(ImpactFeedbackStyle.Rigid));
       return;
     case 'toggleOff':
-      run(Haptics.impactAsync(ImpactFeedbackStyle.Soft));
+      run(isAndroid ? androidTap() : Haptics.impactAsync(ImpactFeedbackStyle.Soft));
       return;
     case 'success':
       run(Haptics.notificationAsync(NotificationFeedbackType.Success));

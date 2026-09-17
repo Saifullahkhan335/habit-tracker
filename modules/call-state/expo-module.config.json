@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["CallStateModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.callstate.CallStateModule"]
+  }
+}

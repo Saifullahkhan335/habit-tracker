@@ -1,0 +1,10 @@
+{
+  "name": "call-state",
+  "version": "1.0.0",
+  "description": "Reports whether the phone is on or ringing for a call",
+  "main": "index.ts",
+  "license": "MIT",
+  "author": "Saif",
+  "homepage": "https://github.com/expo/expo",
+  "private": true
+}

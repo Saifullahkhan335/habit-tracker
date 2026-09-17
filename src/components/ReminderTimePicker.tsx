@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import Pressable from './Pressable';
+import { feedback } from '../features/feedback/feedback';
 import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
 import {
@@ -43,9 +44,10 @@ export default function ReminderTimePicker({ value, onChange, count }: Props) {
         <Text style={styles.label}>{count > 1 ? 'Daily reminders' : 'Daily reminder'}</Text>
         <Switch
           value={enabled}
-          onValueChange={(next) =>
-            onChange(next ? fitReminderTimes([DEFAULT_REMINDER_TIME], count) : [])
-          }
+          onValueChange={(next) => {
+            feedback(next ? 'toggleOn' : 'toggleOff');
+            onChange(next ? fitReminderTimes([DEFAULT_REMINDER_TIME], count) : []);
+          }}
         />
       </View>
 
