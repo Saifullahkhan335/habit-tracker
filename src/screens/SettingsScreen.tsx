@@ -1,13 +1,18 @@
-import { useMemo } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import Screen from '../components/Screen';
+import ConfirmModal from '../components/ConfirmModal';
 import Avatar from '../components/Avatar';
 import NavChevron from '../components/NavChevron';
 import Pressable from '../components/Pressable';
 import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import { useAuth } from '../features/auth/AuthContext';
-import { cancelAllReminders, requestPermissions } from '../features/notifications/notifications';
+import {
+  cancelAllReminders,
+  requestPermissions,
+  rescheduleAllReminders,
+} from '../features/notifications/notifications';
 import { formatTime12 } from '../features/notifications/reminderTimes';
 import { useTheme, type ThemeMode } from '../state/ThemeContext';
 import { useFeedback } from '../state/FeedbackContext';
@@ -25,11 +30,19 @@ const MODE_OPTIONS: { value: ThemeMode; label: string }[] = [
 export default function SettingsScreen({ navigation }: Props) {
   const { colors, mode, setMode } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { state, updateSettings } = useApp();
+  const { state, updateSettings, resetAll } = useApp();
   const { session } = useAuth();
   const { haptics, sound, setHaptics, setSound } = useFeedback();
   const { habits, settings } = state;
   const reminders = habits.filter((h) => !h.archived && h.reminderTimes.length > 0);
+  // Naming the count makes the confirm concrete about what's at stake —
+  // "all 12 of your habits" lands differently from "your data".
+  const habitPhrase =
+    habits.length === 0
+      ? 'every habit'
+      : habits.length === 1
+        ? 'your 1 habit'
+        : `all ${habits.length} of your habits`;
 
   const email = session?.user.email ?? '';
   const name = (session?.user.user_metadata?.full_name as string | undefined) ?? '';
@@ -57,15 +70,32 @@ export default function SettingsScreen({ navigation }: Props) {
     if (value) {
       const granted = await requestPermissions();
       updateSettings({ notificationsEnabled: granted });
+      // Turning this off cancels every reminder the OS holds, so turning it
+      // back on has to put them back — otherwise nothing fires until the
+      // next cold start happens to re-register them.
+      if (granted) await rescheduleAllReminders(habits);
     } else {
       await cancelAllReminders();
       updateSettings({ notificationsEnabled: false });
     }
   };
 
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const confirmReset = async () => {
+    setConfirmingReset(false);
+    setResetting(true);
+    try {
+      await resetAll();
+    } finally {
+      setResetting(false);
+    }
+  };
+
   return (
     <Screen style={styles.safeArea}>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Settings</Text>
 
         <Text style={styles.sectionLabel}>Profile</Text>
@@ -142,7 +172,33 @@ export default function SettingsScreen({ navigation }: Props) {
             </View>
           ))
         )}
-      </View>
+
+        <Text style={styles.sectionLabel}>Reset</Text>
+        <Text style={styles.hint}>
+          Clears every habit, log and challenge — on this device and in your account — so you
+          can start over from scratch. You stay signed in, and this can't be undone.
+        </Text>
+        <Pressable
+          // The confirm dialog is where the warning cue belongs, so opening
+          // it is an ordinary press.
+          style={[styles.resetBtn, resetting && styles.resetBtnDisabled]}
+          disabled={resetting}
+          onPress={() => setConfirmingReset(true)}>
+          <Text style={styles.resetBtnText}>
+            {resetting ? 'Resetting…' : 'Reset all habits and data'}
+          </Text>
+        </Pressable>
+      </ScrollView>
+
+      <ConfirmModal
+        visible={confirmingReset}
+        title="Reset everything?"
+        message={`This permanently deletes ${habitPhrase}, every day you've logged, and every challenge. It can't be undone.`}
+        confirmLabel="Reset everything"
+        destructive
+        onConfirm={confirmReset}
+        onCancel={() => setConfirmingReset(false)}
+      />
     </Screen>
   );
 }
@@ -150,7 +206,7 @@ export default function SettingsScreen({ navigation }: Props) {
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20 },
+  content: { padding: 20, paddingBottom: 40 },
   flex: { flex: 1 },
   title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 20 },
   profileCard: {
@@ -211,5 +267,14 @@ function createStyles(colors: ThemeColors) {
     flexShrink: 1,
     textAlign: 'right',
   },
+  resetBtn: {
+    backgroundColor: colors.danger,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  resetBtnDisabled: { opacity: 0.6 },
+  resetBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 14 },
   });
 }

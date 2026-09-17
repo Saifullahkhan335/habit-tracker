@@ -54,7 +54,9 @@ export default function DevToolsScreen({}: Props) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const confirmReset = () => {
     setConfirmingReset(false);
-    resetAll();
+    // The dev variant: wipes the Supabase rows outright and restarts
+    // onboarding, which is a harsher reset than the one in Settings.
+    resetAll({ fullWipe: true });
   };
 
   const activeChallenges = state.challenges.filter((c) => c.status === 'active');

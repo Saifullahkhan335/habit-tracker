@@ -31,6 +31,7 @@ import {
   pushHabit,
   pushLog,
   pushSettings,
+  resetRemote,
 } from '../sync/sync';
 
 type Action =
@@ -168,7 +169,19 @@ type AppContextValue = {
   completeOnboarding: () => void;
   updateSettings: (settings: Partial<Settings>) => void;
   refresh: () => void;
-  resetAll: () => Promise<void>;
+  /**
+   * Clears every habit, log and challenge.
+   *
+   * By default this is the user-facing reset (Settings): the account stays
+   * signed in and onboarded, and the habits are removed as tombstones so
+   * another device holding them offline learns about the deletion instead
+   * of pushing them all back (see resetRemote in sync.ts).
+   *
+   * `fullWipe` is the dev-tools variant: it empties this user's Supabase
+   * rows outright and sends them back through onboarding — fresh-install
+   * state for testing, not something a real user should land in.
+   */
+  resetAll: (options?: { fullWipe?: boolean }) => Promise<void>;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -431,15 +444,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'REFRESH' });
   }, []);
 
-  const resetAll: AppContextValue['resetAll'] = useCallback(async () => {
+  const resetAll: AppContextValue['resetAll'] = useCallback(async ({ fullWipe = false } = {}) => {
     setOverrideDate(null);
     await cancelAllReminders();
     const uid = userIdRef.current;
-    if (uid) {
-      await saveState(uid, defaultState);
-      await deleteAllRemote(uid);
+
+    if (fullWipe) {
+      if (uid) {
+        await saveState(uid, defaultState);
+        await deleteAllRemote(uid);
+      }
+      dispatch({ type: 'HYDRATE', state: defaultState });
+      return;
     }
-    dispatch({ type: 'HYDRATE', state: defaultState });
+
+    const current = stateRef.current;
+    const now = new Date().toISOString();
+    const nextState: AppState = {
+      ...defaultState,
+      // Every habit becomes a tombstone, exactly as deleting one at a time
+      // would, so the reset survives a pull from a device that still has
+      // them. Their logs need no tombstone — mergeState drops any log whose
+      // habit is deleted.
+      deletedHabits: [
+        ...current.deletedHabits,
+        ...current.habits.map((h) => ({ ...h, deletedAt: now, updatedAt: now })),
+      ],
+      // Settings are preferences, not tracked data: the account stays
+      // onboarded so the reset drops the user back into an empty app ready
+      // for new habits, rather than back through sign-up-style onboarding.
+      settings: { ...current.settings, updatedAt: now },
+    };
+
+    dispatch({ type: 'HYDRATE', state: nextState });
+    if (uid) {
+      await saveState(uid, nextState);
+      await resetRemote(uid, nextState);
+    }
   }, []);
 
   return (

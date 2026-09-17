@@ -2,11 +2,19 @@ import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { Habit } from '../../types';
 
-// expo-notifications registers a push-token listener as a side effect of
-// being imported at all, and that listener throws in Expo Go on SDK 53+
-// (remote push was removed from Expo Go) — crashing the whole app before
-// it even renders. We only ever use local scheduled notifications here, so
-// skip importing the module entirely under Expo Go instead of a dev build.
+// Importing expo-notifications at all crashes the app under Expo Go on
+// Android, so the module is never required there. The chain, verified in
+// expo-notifications 57.0.15: DevicePushTokenAutoRegistration.fx calls
+// addPushTokenListener() at module scope -> warnOfExpoGoPushUsage(), which
+// does `throw new Error(...)` when Platform.OS === 'android' and the app is
+// running in Expo Go (it only console.warns on iOS). That happens during
+// import, so it takes down the whole bundle with "[runtime not ready]"
+// before anything renders — no try/catch at the call site can help.
+//
+// This app only ever schedules LOCAL notifications, which Expo Go does still
+// deliver, but there is no way to reach them without importing the module.
+// Testing reminders therefore requires a development build or a standalone
+// APK, exactly as Expo's own error message says.
 const SUPPORTED =
   Platform.OS !== 'web' &&
   Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;

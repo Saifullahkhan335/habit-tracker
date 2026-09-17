@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import Pressable from './Pressable';
 import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
@@ -91,16 +91,36 @@ function TimeRow({
   };
   const togglePeriod = () => onChange(format(hour + 12, minute));
 
+  // Typed values: the hour is entered in 12h form and keeps the current AM/PM.
+  const setHour = (text: string) => {
+    const h = Number(text);
+    if (!Number.isInteger(h) || h < 1 || h > 12) return;
+    onChange(format((h % 12) + (period === 'PM' ? 12 : 0), minute));
+  };
+  const setMinute = (text: string) => {
+    const m = Number(text);
+    if (!Number.isInteger(m) || m < 0 || m > 59) return;
+    onChange(format(hour, m));
+  };
+
   return (
     <View>
       {label && <Text style={styles.slotLabel}>{label}</Text>}
       <View style={styles.pickerRow}>
-        <Stepper value={String(hour12).padStart(2, '0')} onDec={() => bumpHour(-1)} onInc={() => bumpHour(1)} />
+        <Stepper
+          value={String(hour12).padStart(2, '0')}
+          onDec={() => bumpHour(-1)}
+          onInc={() => bumpHour(1)}
+          onSubmit={setHour}
+          accessibilityLabel="Hour"
+        />
         <Text style={styles.colon}>:</Text>
         <Stepper
           value={String(minute).padStart(2, '0')}
-          onDec={() => bumpMinute(-5)}
-          onInc={() => bumpMinute(5)}
+          onDec={() => bumpMinute(-1)}
+          onInc={() => bumpMinute(1)}
+          onSubmit={setMinute}
+          accessibilityLabel="Minute"
         />
         <Pressable onPress={togglePeriod} style={styles.periodBtn}>
           <Text style={styles.periodText}>{period}</Text>
@@ -110,16 +130,50 @@ function TimeRow({
   );
 }
 
-function Stepper({ value, onDec, onInc }: { value: string; onDec: () => void; onInc: () => void }) {
+function Stepper({
+  value,
+  onDec,
+  onInc,
+  onSubmit,
+  accessibilityLabel,
+}: {
+  value: string;
+  onDec: () => void;
+  onInc: () => void;
+  // Called with the typed text when editing ends; invalid input is ignored and
+  // the field falls back to `value`.
+  onSubmit: (text: string) => void;
+  accessibilityLabel: string;
+}) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  // Non-null while the user is typing, so the +/- driven value doesn't fight
+  // with the in-progress text.
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = () => {
+    if (draft !== null && draft !== '') onSubmit(draft);
+    setDraft(null);
+  };
 
   return (
     <View style={styles.stepper}>
       <Pressable onPress={onDec} style={styles.stepBtn}>
         <Text style={styles.stepBtnText}>−</Text>
       </Pressable>
-      <Text style={styles.stepperValue}>{value}</Text>
+      <TextInput
+        value={draft ?? value}
+        onFocus={() => setDraft(value)}
+        onChangeText={(text) => setDraft(text.replace(/[^0-9]/g, ''))}
+        onBlur={commit}
+        onSubmitEditing={commit}
+        keyboardType="number-pad"
+        returnKeyType="done"
+        maxLength={2}
+        selectTextOnFocus
+        accessibilityLabel={accessibilityLabel}
+        style={styles.stepperValue}
+      />
       <Pressable onPress={onInc} style={styles.stepBtn}>
         <Text style={styles.stepBtnText}>+</Text>
       </Pressable>
@@ -159,7 +213,17 @@ function createStyles(colors: ThemeColors) {
     justifyContent: 'center',
   },
   stepBtnText: { color: colors.accentText, fontSize: 17, fontWeight: '700', lineHeight: 20 },
-  stepperValue: { fontSize: 20, fontWeight: '700', color: colors.text, minWidth: 32, textAlign: 'center' },
+  stepperValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+    minWidth: 40,
+    textAlign: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   colon: { fontSize: 20, fontWeight: '700', color: colors.text },
   periodBtn: {
     marginLeft: 6,

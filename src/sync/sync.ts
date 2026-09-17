@@ -106,8 +106,34 @@ function rowToSettings(r: any): Settings {
   };
 }
 
+// pushAll fans out one request per habit, log and challenge, so a failure
+// that affects the whole table — a missing column, a broken foreign key —
+// used to produce an identical warning for every single row, on every sync.
+// Each distinct table+code is reported once per app run instead: the problem
+// is still visible, without burying the console (or LogBox on a phone).
+const reportedFailures = new Set<string>();
+
 function logPushFailure(table: string, error: unknown) {
-  if (error) console.warn(`[sync] failed to push ${table}:`, error);
+  if (!error) return;
+  const { code, message } = (error ?? {}) as { code?: string; message?: string };
+  const key = `${table}:${code ?? 'unknown'}`;
+  if (reportedFailures.has(key)) return;
+  reportedFailures.add(key);
+
+  // PGRST204 is PostgREST rejecting a column this build writes but the
+  // project doesn't have — i.e. a migration hasn't been applied. Nothing
+  // about the app can fix that, so point at what does.
+  if (code === 'PGRST204') {
+    console.warn(
+      `[sync] ${table}: ${message}\n` +
+        '[sync] Supabase is behind this build — apply the pending migrations in ' +
+        'supabase/migrations/ (see scripts/apply-migrations.mjs). Local data is ' +
+        'unaffected; nothing syncs to the cloud until then.'
+    );
+    return;
+  }
+
+  console.warn(`[sync] failed to push ${table}:`, error);
 }
 
 export async function pushHabit(userId: string, habit: Habit): Promise<void> {
@@ -159,6 +185,27 @@ export async function pushAll(userId: string, state: AppState): Promise<void> {
     ...state.deletedHabits.map((h) => deleteHabitRemote(userId, h)),
     ...state.logs.map((l) => pushLog(userId, l)),
     ...state.challenges.map((c) => pushChallenge(userId, c)),
+    pushSettings(userId, state.settings),
+  ]);
+}
+
+// The user-facing "reset everything" (Settings). Habits go up as tombstones
+// rather than being deleted, for the same reason a single delete does (see
+// deleteHabitRemote): a device that still has them cached would union them
+// back in on its next pull and push them straight back, silently undoing the
+// reset. Logs and challenges are removed outright — neither means anything
+// without its habit, and no device can resurrect a log whose habit is
+// tombstoned (mergeState drops those).
+export async function resetRemote(userId: string, state: AppState): Promise<void> {
+  const [logsRes, challengesRes] = await Promise.all([
+    supabase.from('habit_logs').delete().eq('user_id', userId),
+    supabase.from('challenges').delete().eq('user_id', userId),
+  ]);
+  logPushFailure('habit_logs', logsRes.error);
+  logPushFailure('challenges', challengesRes.error);
+
+  await Promise.all([
+    ...state.deletedHabits.map((h) => pushHabit(userId, h)),
     pushSettings(userId, state.settings),
   ]);
 }
