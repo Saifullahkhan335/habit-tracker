@@ -28,6 +28,7 @@ export const defaultState: AppState = {
   habits: [],
   logs: [],
   challenges: [],
+  deletedHabits: [],
   settings: {
     onboardingComplete: false,
     notificationsEnabled: false,
@@ -53,9 +54,20 @@ function migrateChallenges(challenges: unknown): AppState['challenges'] {
 
 // Records saved before sync support had no updatedAt — default them to the
 // epoch so any remote copy (which does have one) always wins the merge.
+// Records saved before delete support had no deletedAt; they predate any
+// deletion, so null is right for them. Records saved before habits could
+// have more than one reminder had a single reminderTime instead of a list.
 function migrateHabits(habits: unknown): AppState['habits'] {
   if (!Array.isArray(habits)) return [];
-  return habits.map((h) => ({ updatedAt: new Date(0).toISOString(), ...h }));
+  return habits.map((h: Record<string, unknown>) => {
+    const { reminderTime, ...rest } = h;
+    return {
+      updatedAt: new Date(0).toISOString(),
+      deletedAt: null,
+      reminderTimes: typeof reminderTime === 'string' ? [reminderTime] : [],
+      ...rest,
+    } as AppState['habits'][number];
+  });
 }
 
 function migrateLogs(logs: unknown): AppState['logs'] {
@@ -72,6 +84,7 @@ export async function loadState(userId: string): Promise<AppState> {
       ...defaultState,
       ...parsed,
       habits: migrateHabits(parsed.habits),
+      deletedHabits: migrateHabits(parsed.deletedHabits),
       logs: migrateLogs(parsed.logs),
       challenges: migrateChallenges(parsed.challenges),
       settings: { ...defaultState.settings, ...parsed.settings },

@@ -16,9 +16,10 @@ function habitToRow(h: Habit, userId: string) {
     emoji: h.emoji,
     type: h.type,
     target_count: h.targetCount,
-    reminder_time: h.reminderTime,
+    reminder_times: h.reminderTimes,
     created_at: h.createdAt,
     archived: h.archived,
+    deleted_at: h.deletedAt,
     updated_at: h.updatedAt,
   };
 }
@@ -30,10 +31,13 @@ function rowToHabit(r: any): Habit {
     emoji: r.emoji,
     type: r.type,
     targetCount: r.target_count,
-    reminderTime: r.reminder_time,
+    // reminder_time is the pre-multi-reminder column, still populated for
+    // rows last written by an older build of the app.
+    reminderTimes: r.reminder_times ?? (r.reminder_time ? [r.reminder_time] : []),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     archived: r.archived,
+    deletedAt: r.deleted_at ?? null,
   };
 }
 
@@ -111,6 +115,22 @@ export async function pushHabit(userId: string, habit: Habit): Promise<void> {
   logPushFailure('habits', error);
 }
 
+// Deleting a habit upserts it as a tombstone (deletedAt set) rather than
+// removing the row, because mergeState unions local and remote habits by id:
+// a row that just disappeared from Supabase would be restored by any device
+// that still has it cached. Its logs are deleted outright — once the habit
+// is tombstoned nothing needs to know about them individually.
+export async function deleteHabitRemote(userId: string, tombstone: Habit): Promise<void> {
+  const { error } = await supabase.from('habits').upsert(habitToRow(tombstone, userId));
+  logPushFailure('habits', error);
+  const { error: logsError } = await supabase
+    .from('habit_logs')
+    .delete()
+    .eq('user_id', userId)
+    .eq('habit_id', tombstone.id);
+  logPushFailure('habit_logs', logsError);
+}
+
 export async function pushLog(userId: string, log: HabitLog): Promise<void> {
   const { error } = await supabase.from('habit_logs').upsert(logToRow(log, userId));
   logPushFailure('habit_logs', error);
@@ -133,6 +153,10 @@ export async function pushSettings(userId: string, settings: Settings): Promise<
 export async function pushAll(userId: string, state: AppState): Promise<void> {
   await Promise.all([
     ...state.habits.map((h) => pushHabit(userId, h)),
+    // Re-applying the tombstones is what heals a delete whose push failed
+    // while offline — pushAll alone can't, since a deleted habit is no
+    // longer in state.habits to be re-upserted.
+    ...state.deletedHabits.map((h) => deleteHabitRemote(userId, h)),
     ...state.logs.map((l) => pushLog(userId, l)),
     ...state.challenges.map((c) => pushChallenge(userId, c)),
     pushSettings(userId, state.settings),
@@ -170,8 +194,11 @@ export async function pullAll(userId: string): Promise<AppState | null> {
     return null;
   }
 
+  const allHabits = (habitsRes.data ?? []).map(rowToHabit);
+
   return {
-    habits: (habitsRes.data ?? []).map(rowToHabit),
+    habits: allHabits.filter((h) => !h.deletedAt),
+    deletedHabits: allHabits.filter((h) => !!h.deletedAt),
     logs: (logsRes.data ?? []).map(rowToLog),
     challenges: (challengesRes.data ?? []).map(rowToChallenge),
     settings: settingsRes.data
@@ -197,9 +224,21 @@ function mergeById<T extends { id: string; updatedAt: string }>(local: T[], remo
 // rest, so neither a local change made just before login nor a change made
 // on another device gets silently dropped.
 export function mergeState(local: AppState, remote: AppState): AppState {
+  // Habits and their tombstones merge as one list so a deletion is just
+  // another last-write-wins update: deleting on one device beats an older
+  // edit on another, and an edit made after the delete wins instead.
+  const habits = mergeById(
+    [...local.habits, ...local.deletedHabits],
+    [...remote.habits, ...remote.deletedHabits]
+  );
+  const deletedHabits = habits.filter((h) => !!h.deletedAt);
+  const deletedIds = new Set(deletedHabits.map((h) => h.id));
+
   return {
-    habits: mergeById(local.habits, remote.habits),
-    logs: mergeById(local.logs, remote.logs),
+    habits: habits.filter((h) => !h.deletedAt),
+    deletedHabits,
+    // Drops logs the other side still had for a habit deleted here.
+    logs: mergeById(local.logs, remote.logs).filter((l) => !deletedIds.has(l.habitId)),
     challenges: mergeById(local.challenges, remote.challenges),
     settings:
       new Date(remote.settings.updatedAt) > new Date(local.settings.updatedAt)

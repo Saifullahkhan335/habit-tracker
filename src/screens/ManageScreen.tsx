@@ -10,6 +10,7 @@ import { useApp } from '../state/AppContext';
 import { useAuth } from '../features/auth/AuthContext';
 import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
+import { formatTime12 } from '../features/notifications/reminderTimes';
 
 type Props = RootScreenProps<'ManageHome'>;
 
@@ -54,7 +55,7 @@ export default function ManageScreen({ navigation }: Props) {
                 <Text style={styles.name}>{h.name}</Text>
                 <Text style={styles.meta}>
                   {h.type === 'binary' ? 'Once a day' : `${h.targetCount}x / day`}
-                  {h.reminderTime ? ` · ⏰ ${formatTime(h.reminderTime)}` : ''}
+                  {h.reminderTimes.length > 0 ? ` · ⏰ ${summariseReminders(h.reminderTimes)}` : ''}
                 </Text>
               </View>
               <NavChevron />
@@ -99,11 +100,11 @@ export default function ManageScreen({ navigation }: Props) {
   );
 }
 
-function formatTime(time: string): string {
-  const [h, m] = time.split(':').map(Number);
-  const period = h >= 12 ? 'PM' : 'AM';
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
+// The row is one line next to the habit's name, so a habit with several
+// reminders shows the first time and how many more follow it.
+function summariseReminders(times: string[]): string {
+  const first = formatTime12(times[0]);
+  return times.length > 1 ? `${first} +${times.length - 1}` : first;
 }
 
 function createStyles(colors: ThemeColors) {

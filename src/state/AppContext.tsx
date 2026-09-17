@@ -16,12 +16,14 @@ import { feedback } from '../features/feedback/feedback';
 import {
   cancelAllReminders,
   cancelHabitReminder,
+  rescheduleAllReminders,
   scheduleHabitReminder,
 } from '../features/notifications/notifications';
 import { setOverrideDate } from '../dev/clock';
 import { useAuth } from '../features/auth/AuthContext';
 import {
   deleteAllRemote,
+  deleteHabitRemote,
   mergeState,
   pullAll,
   pushAll,
@@ -35,7 +37,7 @@ type Action =
   | { type: 'HYDRATE'; state: AppState }
   | { type: 'ADD_HABIT'; habit: Habit }
   | { type: 'UPDATE_HABIT'; habit: Habit }
-  | { type: 'ARCHIVE_HABIT'; habitId: string }
+  | { type: 'DELETE_HABIT'; habitId: string; deletedAt: string }
   | { type: 'SET_LOG_COUNT'; habitId: string; date: string; count: number }
   | { type: 'ADD_CHALLENGE'; challenge: Challenge }
   | { type: 'UPDATE_CHALLENGE'; challenge: Challenge }
@@ -72,15 +74,37 @@ function reducer(state: AppState, action: Action): AppState {
         ...state,
         habits: state.habits.map((h) => (h.id === action.habit.id ? action.habit : h)),
       };
-    case 'ARCHIVE_HABIT':
+    case 'DELETE_HABIT': {
+      const habit = state.habits.find((h) => h.id === action.habitId);
+      if (!habit) return state;
+      const { deletedAt } = action;
       return {
         ...state,
-        habits: state.habits.map((h) =>
-          h.id === action.habitId
-            ? { ...h, archived: true, updatedAt: new Date().toISOString() }
-            : h
-        ),
+        habits: state.habits.filter((h) => h.id !== action.habitId),
+        // The habit keeps living as a tombstone so the deletion survives a
+        // pull from a device that still has it (see sync.ts mergeState).
+        deletedHabits: [
+          ...state.deletedHabits.filter((h) => h.id !== action.habitId),
+          { ...habit, deletedAt, updatedAt: deletedAt },
+        ],
+        logs: state.logs.filter((l) => l.habitId !== action.habitId),
+        // Only active challenges are rewritten: a deleted habit can never be
+        // logged again, so leaving it in one would strand the challenge at a
+        // day it can't complete. Finished challenges keep their original
+        // habit list as the historical record (ChallengeScreen already
+        // renders a challenge whose habits no longer exist).
+        challenges: state.challenges.map((c) => {
+          if (c.status !== 'active' || !c.habitIds.includes(action.habitId)) return c;
+          const habitIds = c.habitIds.filter((id) => id !== action.habitId);
+          return {
+            ...c,
+            habitIds,
+            status: habitIds.length === 0 ? ('cancelled' as const) : c.status,
+            updatedAt: deletedAt,
+          };
+        }),
       };
+    }
     case 'SET_LOG_COUNT': {
       const existing = state.logs.find(
         (l) => l.habitId === action.habitId && l.date === action.date
@@ -134,9 +158,9 @@ function reducer(state: AppState, action: Action): AppState {
 type AppContextValue = {
   state: AppState;
   hydrated: boolean;
-  addHabit: (input: { name: string; emoji: string; type: HabitType; targetCount: number; reminderTime: string | null }) => Habit;
+  addHabit: (input: { name: string; emoji: string; type: HabitType; targetCount: number; reminderTimes: string[] }) => Habit;
   updateHabit: (habit: Habit) => void;
-  archiveHabit: (habitId: string) => void;
+  deleteHabit: (habitId: string) => void;
   logHabit: (habitId: string, delta: number) => void;
   startChallenge: (habitIds: string[], lengthDays?: number) => void;
   claimChallengeReward: (challengeId: string) => void;
@@ -178,13 +202,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hydratedRef.current = true;
 
       const remote = await pullAll(userId);
-      if (cancelled || !remote) return;
-      const merged = mergeState(cached, remote);
-      dispatch({ type: 'HYDRATE', state: merged });
-      await saveState(userId, merged);
-      // Heals anything the remote was missing (e.g. a push that failed
-      // while offline before this login).
-      pushAll(userId, merged);
+      if (cancelled) return;
+      const merged = remote ? mergeState(cached, remote) : cached;
+      if (remote) {
+        dispatch({ type: 'HYDRATE', state: merged });
+        await saveState(userId, merged);
+        // Heals anything the remote was missing (e.g. a push that failed
+        // while offline before this login).
+        pushAll(userId, merged);
+      }
+      // Once per hydration, against the final habit list: a reminder the OS
+      // is holding from an older build won't fix itself otherwise.
+      rescheduleAllReminders(merged.habits);
     })();
     return () => {
       cancelled = true;
@@ -218,13 +247,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         emoji: input.emoji,
         type: input.type,
         targetCount: input.targetCount,
-        reminderTime: input.reminderTime,
+        reminderTimes: input.reminderTimes,
         createdAt: now,
         updatedAt: now,
         archived: false,
+        deletedAt: null,
       };
       dispatch({ type: 'ADD_HABIT', habit });
-      if (habit.reminderTime) scheduleHabitReminder(habit);
+      if (habit.reminderTimes.length > 0) scheduleHabitReminder(habit);
       if (userIdRef.current) pushHabit(userIdRef.current, habit);
       return habit;
     },
@@ -234,17 +264,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateHabit: AppContextValue['updateHabit'] = useCallback((habit) => {
     const updated = { ...habit, updatedAt: new Date().toISOString() };
     dispatch({ type: 'UPDATE_HABIT', habit: updated });
-    if (updated.reminderTime) scheduleHabitReminder(updated);
+    if (updated.reminderTimes.length > 0) scheduleHabitReminder(updated);
     else cancelHabitReminder(updated.id);
     if (userIdRef.current) pushHabit(userIdRef.current, updated);
   }, []);
 
-  const archiveHabit: AppContextValue['archiveHabit'] = useCallback((habitId) => {
-    dispatch({ type: 'ARCHIVE_HABIT', habitId });
+  const deleteHabit: AppContextValue['deleteHabit'] = useCallback((habitId) => {
+    const habit = stateRef.current.habits.find((h) => h.id === habitId);
+    if (!habit) return;
+    // One timestamp for the local tombstone and the pushed one, so a merge
+    // can never see the two copies as different versions of the delete.
+    const deletedAt = new Date().toISOString();
+    dispatch({ type: 'DELETE_HABIT', habitId, deletedAt });
     cancelHabitReminder(habitId);
-    const archived = stateRef.current.habits.find((h) => h.id === habitId);
-    if (userIdRef.current && archived) {
-      pushHabit(userIdRef.current, { ...archived, archived: true, updatedAt: new Date().toISOString() });
+
+    const uid = userIdRef.current;
+    if (!uid) return;
+    deleteHabitRemote(uid, { ...habit, deletedAt, updatedAt: deletedAt });
+    // Mirrors the challenge rewrite the reducer just made — computed from
+    // the pre-dispatch state, since stateRef hasn't caught up yet.
+    for (const c of stateRef.current.challenges) {
+      if (c.status !== 'active' || !c.habitIds.includes(habitId)) continue;
+      const habitIds = c.habitIds.filter((id) => id !== habitId);
+      pushChallenge(uid, {
+        ...c,
+        habitIds,
+        status: habitIds.length === 0 ? 'cancelled' : c.status,
+        updatedAt: deletedAt,
+      });
     }
   }, []);
 
@@ -402,7 +449,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         hydrated: hydratedRef.current,
         addHabit,
         updateHabit,
-        archiveHabit,
+        deleteHabit,
         logHabit,
         startChallenge,
         claimChallengeReward,

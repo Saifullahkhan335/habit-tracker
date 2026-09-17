@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Screen from '../components/Screen';
 import Pressable from '../components/Pressable';
@@ -8,6 +8,10 @@ import { useReward } from '../features/reward/RewardContext';
 import { advanceDays, getNow, isOverridden, setOverrideDate } from '../dev/clock';
 import { dateKey } from '../features/habits/habitLogic';
 import ConfirmModal from '../components/ConfirmModal';
+import {
+  countScheduledReminders,
+  sendTestNotification,
+} from '../features/notifications/notifications';
 import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
 
@@ -30,6 +34,21 @@ export default function DevToolsScreen({}: Props) {
     setOverrideDate(null);
     forceRender((n) => n + 1);
     refresh();
+  };
+
+  // Reminders live in the OS, not in app state, so the only honest way to
+  // check them is to ask the system what it's actually holding.
+  const [scheduledCount, setScheduledCount] = useState<number | null>(null);
+  const [testResult, setTestResult] = useState<string | null>(null);
+  const refreshScheduled = () => {
+    countScheduledReminders().then(setScheduledCount);
+  };
+  useEffect(refreshScheduled, []);
+
+  const runTestNotification = async () => {
+    setTestResult('Scheduling…');
+    setTestResult(await sendTestNotification());
+    refreshScheduled();
   };
 
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -88,6 +107,29 @@ export default function DevToolsScreen({}: Props) {
             })}
           </>
         )}
+
+        <Text style={styles.sectionLabel}>Notifications</Text>
+        <View style={styles.card}>
+          <Text style={styles.clockValue}>
+            {scheduledCount === null ? '—' : scheduledCount}
+          </Text>
+          <Text style={styles.clockHint}>
+            habit reminders currently registered with the system
+          </Text>
+          <View style={styles.clockRow}>
+            <Pressable style={styles.clockBtn} onPress={runTestNotification}>
+              <Text style={styles.clockBtnText}>Send test</Text>
+            </Pressable>
+            <Pressable style={styles.clockBtn} onPress={refreshScheduled}>
+              <Text style={styles.clockBtnText}>Refresh</Text>
+            </Pressable>
+          </View>
+          {testResult && <Text style={styles.tip}>{testResult}</Text>}
+          <Text style={styles.tip}>
+            A habit with reminders set but zero registered here never got past scheduling —
+            usually because notification permission was denied.
+          </Text>
+        </View>
 
         <Text style={styles.sectionLabel}>Preview reward moments</Text>
         <View style={styles.rewardRow}>

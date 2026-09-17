@@ -6,10 +6,17 @@ export type Habit = {
   emoji: string;
   type: HabitType;
   targetCount: number;
-  reminderTime: string | null; // "HH:mm", 24h
+  // One "HH:mm" (24h) entry per daily reminder; empty means no reminders.
+  // A count habit carries one per daily target — 4x/day means four times.
+  reminderTimes: string[];
   createdAt: string; // ISO datetime
   updatedAt: string; // ISO datetime, used to resolve sync conflicts
   archived: boolean;
+  // Set when the habit is deleted. A deleted habit is kept as a tombstone
+  // (in AppState.deletedHabits, and as a row in Supabase) rather than being
+  // dropped outright, so another device learns about the deletion on its
+  // next pull instead of resurrecting the habit from its own cache.
+  deletedAt: string | null;
 };
 
 export type HabitLog = {
@@ -43,5 +50,8 @@ export type AppState = {
   habits: Habit[];
   logs: HabitLog[];
   challenges: Challenge[];
+  // Tombstones for deleted habits — every entry has a non-null deletedAt.
+  // Kept out of `habits` so no screen has to filter them out.
+  deletedHabits: Habit[];
   settings: Settings;
 };

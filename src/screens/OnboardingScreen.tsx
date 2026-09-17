@@ -103,7 +103,7 @@ export default function OnboardingScreen({ navigation }: Props) {
         emoji: preset.emoji,
         type: preset.type,
         targetCount: preset.targetCount,
-        reminderTime: null,
+        reminderTimes: [],
       });
       if (!firstHabitId) firstHabitId = habit.id;
     }

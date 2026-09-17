@@ -8,19 +8,13 @@ import type { RootScreenProps } from '../navigation/types';
 import { useApp } from '../state/AppContext';
 import { useAuth } from '../features/auth/AuthContext';
 import { cancelAllReminders, requestPermissions } from '../features/notifications/notifications';
+import { formatTime12 } from '../features/notifications/reminderTimes';
 import { useTheme, type ThemeMode } from '../state/ThemeContext';
 import { useFeedback } from '../state/FeedbackContext';
 import { feedback } from '../features/feedback/feedback';
 import type { ThemeColors } from '../theme';
 
 type Props = RootScreenProps<'Settings'>;
-
-function formatTime(time: string): string {
-  const [h, m] = time.split(':').map(Number);
-  const period = h >= 12 ? 'PM' : 'AM';
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
-}
 
 const MODE_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: 'light', label: '☀️ Light' },
@@ -35,7 +29,7 @@ export default function SettingsScreen({ navigation }: Props) {
   const { session } = useAuth();
   const { haptics, sound, setHaptics, setSound } = useFeedback();
   const { habits, settings } = state;
-  const reminders = habits.filter((h) => !h.archived && h.reminderTime);
+  const reminders = habits.filter((h) => !h.archived && h.reminderTimes.length > 0);
 
   const email = session?.user.email ?? '';
   const name = (session?.user.user_metadata?.full_name as string | undefined) ?? '';
@@ -131,7 +125,8 @@ export default function SettingsScreen({ navigation }: Props) {
 
         <Text style={styles.sectionLabel}>Scheduled reminders</Text>
         <Text style={styles.hint}>
-          Each habit has its own reminder time — set or change it from that habit's edit screen.
+          Each habit has its own reminder times — a habit you do several times a day gets one
+          per repetition. Set or change them from that habit's edit screen.
         </Text>
         {reminders.length === 0 ? (
           <Text style={styles.emptyText}>No reminders set yet.</Text>
@@ -141,7 +136,9 @@ export default function SettingsScreen({ navigation }: Props) {
               <Text style={styles.reminderName}>
                 {h.emoji} {h.name}
               </Text>
-              <Text style={styles.reminderTime}>{formatTime(h.reminderTime!)}</Text>
+              <Text style={styles.reminderTime}>
+                {h.reminderTimes.map(formatTime12).join(' · ')}
+              </Text>
             </View>
           ))
         )}
@@ -199,11 +196,20 @@ function createStyles(colors: ThemeColors) {
   reminderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  reminderName: { fontSize: 14, color: colors.text },
-  reminderTime: { fontSize: 14, color: colors.textMuted, fontWeight: '600' },
+  reminderName: { fontSize: 14, color: colors.text, flexShrink: 1 },
+  // Shrinks and wraps rather than pushing the habit name off the row, since
+  // a habit done several times a day lists a time for each.
+  reminderTime: {
+    fontSize: 14,
+    color: colors.textMuted,
+    fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'right',
+  },
   });
 }

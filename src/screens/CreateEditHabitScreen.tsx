@@ -16,6 +16,7 @@ import ReminderTimePicker from '../components/ReminderTimePicker';
 import ConfirmModal from '../components/ConfirmModal';
 import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
+import { fitReminderTimes } from '../features/notifications/reminderTimes';
 
 const EMOJI_OPTIONS = ['💧', '📖', '🏃', '🧘', '🥗', '😴', '✍️', '🎯', '💊', '🚭'];
 
@@ -24,7 +25,7 @@ type Props = RootScreenProps<'CreateEditHabit'>;
 export default function CreateEditHabitScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { state, addHabit, updateHabit, archiveHabit, updateSettings } = useApp();
+  const { state, addHabit, updateHabit, deleteHabit, updateSettings } = useApp();
   const existing = route.params?.habitId
     ? state.habits.find((h) => h.id === route.params!.habitId)
     : undefined;
@@ -33,14 +34,17 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
   const [emoji, setEmoji] = useState(existing?.emoji ?? EMOJI_OPTIONS[0]);
   const [type, setType] = useState<HabitType>(existing?.type ?? 'binary');
   const [targetCount, setTargetCount] = useState(existing?.targetCount ?? 3);
-  const [reminderTime, setReminderTime] = useState<string | null>(existing?.reminderTime ?? null);
+  const [reminderTimes, setReminderTimes] = useState<string[]>(existing?.reminderTimes ?? []);
 
+  // A count habit gets a reminder per daily repetition, so the number of
+  // time pickers follows the target: "4x / day" offers four times.
+  const targetCountFinal = type === 'binary' ? 1 : Math.max(2, targetCount);
   const canSave = name.trim().length > 0;
   const savedRef = useRef(false);
 
-  const handleReminderChange = async (value: string | null) => {
-    setReminderTime(value);
-    if (value) {
+  const handleReminderChange = async (value: string[]) => {
+    setReminderTimes(value);
+    if (value.length > 0) {
       const granted = await requestPermissions();
       updateSettings({ notificationsEnabled: granted });
     }
@@ -49,11 +53,13 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
   const handleSave = () => {
     if (!canSave || savedRef.current) return;
     savedRef.current = true;
-    const targetCountFinal = type === 'binary' ? 1 : Math.max(2, targetCount);
+    // Re-fit rather than trusting the picker's last value: the target can be
+    // bumped after the times were set, and every repetition needs its own.
+    const times = fitReminderTimes(reminderTimes, targetCountFinal);
     if (existing) {
-      updateHabit({ ...existing, name: name.trim(), emoji, type, targetCount: targetCountFinal, reminderTime });
+      updateHabit({ ...existing, name: name.trim(), emoji, type, targetCount: targetCountFinal, reminderTimes: times });
     } else {
-      addHabit({ name: name.trim(), emoji, type, targetCount: targetCountFinal, reminderTime });
+      addHabit({ name: name.trim(), emoji, type, targetCount: targetCountFinal, reminderTimes: times });
     }
     navigation.goBack();
   };
@@ -62,7 +68,7 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
   const confirmDelete = () => {
     if (!existing) return;
     setConfirmingDelete(false);
-    archiveHabit(existing.id);
+    deleteHabit(existing.id);
     navigation.goBack();
   };
 
@@ -127,7 +133,11 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
         )}
 
         <Text style={styles.label}>Reminder</Text>
-        <ReminderTimePicker value={reminderTime} onChange={handleReminderChange} />
+        <ReminderTimePicker
+          value={reminderTimes}
+          onChange={handleReminderChange}
+          count={targetCountFinal}
+        />
 
         <Pressable onPress={handleSave} disabled={!canSave} style={[styles.cta, !canSave && styles.ctaDisabled]}>
           <Text style={styles.ctaText}>{existing ? 'Save changes' : 'Create habit'}</Text>
@@ -144,7 +154,7 @@ export default function CreateEditHabitScreen({ navigation, route }: Props) {
         <ConfirmModal
           visible={confirmingDelete}
           title="Delete habit?"
-          message={`"${existing.name}" and its history will be removed from your list.`}
+          message={`"${existing.name}" and everything you've logged for it will be permanently deleted. This can't be undone.`}
           confirmLabel="Delete"
           destructive
           onConfirm={confirmDelete}
