@@ -22,20 +22,22 @@ import {
 import { setOverrideDate } from '../dev/clock';
 import { useAuth } from '../features/auth/AuthContext';
 import {
-  deleteAllRemote,
   deleteHabitRemote,
   mergeState,
-  pullAll,
-  pushAll,
   pushChallenge,
   pushHabit,
   pushLog,
   pushSettings,
   resetRemote,
+  syncWithRemote,
+  wipeRemote,
 } from '../sync/sync';
 
 type Action =
   | { type: 'HYDRATE'; state: AppState }
+  // The account's copy, as just pulled. Merged into the current state rather
+  // than replacing it, so a change made while the pull was in flight survives.
+  | { type: 'MERGE_REMOTE'; remote: AppState }
   | { type: 'ADD_HABIT'; habit: Habit }
   | { type: 'UPDATE_HABIT'; habit: Habit }
   | { type: 'DELETE_HABIT'; habitId: string; deletedAt: string }
@@ -68,6 +70,8 @@ function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'HYDRATE':
       return reconcile(action.state);
+    case 'MERGE_REMOTE':
+      return reconcile(mergeState(state, action.remote));
     case 'ADD_HABIT':
       return { ...state, habits: [...state.habits, action.habit] };
     case 'UPDATE_HABIT':
@@ -186,6 +190,13 @@ type AppContextValue = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function reminderSignature(habits: Habit[]): string {
+  return habits
+    .map((h) => `${h.id}:${h.name}:${h.emoji}:${h.reminderTimes.join(',')}`)
+    .sort()
+    .join('|');
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, defaultState);
   const hydratedRef = useRef(false);
@@ -197,9 +208,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
 
+  // One sync at a time: a foreground sync overlapping the login one would
+  // pull and push the same rows twice.
+  const syncingRef = useRef(false);
+
   // Local cache is namespaced per user (see storage.ts) — switching users
-  // re-hydrates from that user's own cache, then reconciles with whatever's
-  // in Supabase so a second device's changes show up too.
+  // re-hydrates from that user's own cache, then syncs with Supabase so
+  // changes made on another device (or before a reinstall) show up too.
   useEffect(() => {
     if (!userId) {
       hydratedRef.current = false;
@@ -211,22 +226,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (async () => {
       const cached = await loadState(userId);
       if (cancelled) return;
-      dispatch({ type: 'HYDRATE', state: cached });
-      hydratedRef.current = true;
-
-      const remote = await pullAll(userId);
-      if (cancelled) return;
-      const merged = remote ? mergeState(cached, remote) : cached;
-      if (remote) {
-        dispatch({ type: 'HYDRATE', state: merged });
-        await saveState(userId, merged);
-        // Heals anything the remote was missing (e.g. a push that failed
-        // while offline before this login).
-        pushAll(userId, merged);
+      if (cached) {
+        hydratedRef.current = true;
+        dispatch({ type: 'HYDRATE', state: cached });
       }
-      // Once per hydration, against the final habit list: a reminder the OS
-      // is holding from an older build won't fix itself otherwise.
-      rescheduleAllReminders(merged.habits);
+      // With nothing stored on this device — a new phone, a reinstall — the
+      // account is the only copy of the user's data, so the loading screen
+      // stays up until it arrives. Showing the empty state first would route
+      // an existing user into onboarding as if they were brand new.
+      syncingRef.current = true;
+      const remote = await syncWithRemote(userId, cached ?? defaultState).finally(() => {
+        syncingRef.current = false;
+      });
+      if (cancelled) return;
+      const base = cached ?? defaultState;
+      if (remote) {
+        hydratedRef.current = true;
+        dispatch({ type: 'MERGE_REMOTE', remote });
+      } else if (!cached) {
+        // Offline on first login: nothing to show but an empty app. The next
+        // foreground sync fills it in.
+        hydratedRef.current = true;
+        dispatch({ type: 'HYDRATE', state: defaultState });
+      }
+      // Once per login, against the final habit list: a reminder the OS is
+      // holding from an older build won't fix itself otherwise.
+      rescheduleAllReminders((remote ? mergeState(base, remote) : base).habits);
     })();
     return () => {
       cancelled = true;
@@ -238,14 +263,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveState(userId, state);
   }, [state, userId]);
 
-  // Fire-and-forget full resync whenever the app comes back to the
-  // foreground — the safety net for any single-mutation push that failed
-  // while the device was offline.
+  // Full two-way sync whenever the app comes back to the foreground: picks up
+  // what other devices changed, and re-sends anything a push missed while
+  // this one was offline.
   useEffect(() => {
     if (!userId) return;
-    const sub = RNAppState.addEventListener('change', (status) => {
-      if (status === 'active' && userIdRef.current) {
-        pushAll(userIdRef.current, stateRef.current);
+    const sub = RNAppState.addEventListener('change', async (status) => {
+      const uid = userIdRef.current;
+      if (status !== 'active' || !uid || !hydratedRef.current || syncingRef.current) return;
+      syncingRef.current = true;
+      try {
+        const before = stateRef.current;
+        const remote = await syncWithRemote(uid, before);
+        if (!remote || userIdRef.current !== uid) return;
+        dispatch({ type: 'MERGE_REMOTE', remote });
+        // Reminders live in the OS, so a habit whose times changed on another
+        // device needs them re-registered here.
+        const merged = mergeState(stateRef.current, remote);
+        if (reminderSignature(merged.habits) !== reminderSignature(before.habits)) {
+          rescheduleAllReminders(merged.habits);
+        }
+      } finally {
+        syncingRef.current = false;
       }
     });
     return () => sub.remove();
@@ -448,32 +487,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setOverrideDate(null);
     await cancelAllReminders();
     const uid = userIdRef.current;
+    const now = new Date().toISOString();
 
     if (fullWipe) {
+      const wiped: AppState = {
+        ...defaultState,
+        settings: { ...defaultState.settings, dataResetAt: now, updatedAt: now },
+      };
+      dispatch({ type: 'HYDRATE', state: wiped });
       if (uid) {
-        await saveState(uid, defaultState);
-        await deleteAllRemote(uid);
+        await saveState(uid, wiped);
+        await wipeRemote(uid, wiped.settings);
       }
-      dispatch({ type: 'HYDRATE', state: defaultState });
       return;
     }
 
     const current = stateRef.current;
-    const now = new Date().toISOString();
     const nextState: AppState = {
       ...defaultState,
       // Every habit becomes a tombstone, exactly as deleting one at a time
-      // would, so the reset survives a pull from a device that still has
-      // them. Their logs need no tombstone — mergeState drops any log whose
-      // habit is deleted.
-      deletedHabits: [
-        ...current.deletedHabits,
-        ...current.habits.map((h) => ({ ...h, deletedAt: now, updatedAt: now })),
-      ],
+      // would. dataResetAt is what actually carries the reset to other
+      // devices; the tombstones cover a project that lacks that column.
+      deletedHabits: current.habits.map((h) => ({ ...h, deletedAt: now, updatedAt: now })),
       // Settings are preferences, not tracked data: the account stays
       // onboarded so the reset drops the user back into an empty app ready
       // for new habits, rather than back through sign-up-style onboarding.
-      settings: { ...current.settings, updatedAt: now },
+      settings: { ...current.settings, dataResetAt: now, updatedAt: now },
     };
 
     dispatch({ type: 'HYDRATE', state: nextState });

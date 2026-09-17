@@ -32,6 +32,7 @@ export const defaultState: AppState = {
   settings: {
     onboardingComplete: false,
     notificationsEnabled: false,
+    dataResetAt: null,
     updatedAt: new Date(0).toISOString(),
   },
 };
@@ -75,9 +76,12 @@ function migrateLogs(logs: unknown): AppState['logs'] {
   return logs.map((l) => ({ updatedAt: new Date(0).toISOString(), ...l }));
 }
 
-export async function loadState(userId: string): Promise<AppState> {
+// Null when this device has never stored anything for the user — a fresh
+// install or a first login on a new phone — so the caller knows to wait for
+// the account's data instead of showing an empty app.
+export async function loadState(userId: string): Promise<AppState | null> {
   const raw = await storage.getItem(storageKey(userId));
-  if (!raw) return defaultState;
+  if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
     return {
@@ -90,7 +94,7 @@ export async function loadState(userId: string): Promise<AppState> {
       settings: { ...defaultState.settings, ...parsed.settings },
     };
   } catch {
-    return defaultState;
+    return null;
   }
 }
 

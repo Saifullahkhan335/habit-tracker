@@ -43,6 +43,10 @@ export type Challenge = {
 export type Settings = {
   onboardingComplete: boolean;
   notificationsEnabled: boolean;
+  // When this account's data was last reset. Any habit, log or challenge
+  // last updated before it belongs to the wiped data, on every device — so
+  // a phone that missed the reset drops its old copy instead of restoring it.
+  dataResetAt: string | null;
   updatedAt: string; // ISO datetime, used to resolve sync conflicts
 };
 
