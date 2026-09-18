@@ -2,7 +2,7 @@
   "expo": {
     "name": "Habit Tracker",
     "slug": "test_project_claude_antigravity",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "scheme": "habittracker",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -18,7 +18,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "versionCode": 4,
+      "versionCode": 5,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",

@@ -14,10 +14,13 @@ import { addDays, isDoneOnDate, todayKey } from '../features/habits/habitLogic';
 import { useReward } from '../features/reward/RewardContext';
 import { feedback } from '../features/feedback/feedback';
 import {
+  addReminderActionListener,
   cancelAllReminders,
   cancelHabitReminder,
   rescheduleAllReminders,
   scheduleHabitReminder,
+  snoozeHabitReminder,
+  type ReminderAction,
 } from '../features/notifications/notifications';
 import { setOverrideDate } from '../dev/clock';
 import { useAuth } from '../features/auth/AuthContext';
@@ -411,6 +414,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [state.habits, state.logs, state.challenges, celebrate]
   );
+
+  // Reminder action buttons ("Log it", "Snooze") come back through the OS,
+  // which knows nothing about React state, so they're funnelled through
+  // logHabit here and get the same logs, challenge progress, sync push and
+  // celebration a tap in the app would.
+  const logHabitRef = useRef(logHabit);
+  logHabitRef.current = logHabit;
+
+  // A press can easily arrive before there's any state to apply it to: the
+  // "Log it" button launches the app from cold, and this provider mounts long
+  // before the cache has loaded, let alone the account sync. Queueing keeps
+  // that press instead of looking the habit up in an empty state and dropping
+  // it on the floor.
+  const pendingReminderActions = useRef<ReminderAction[]>([]);
+
+  const flushReminderActions = useCallback(() => {
+    if (!hydratedRef.current || pendingReminderActions.current.length === 0) return;
+    const queued = pendingReminderActions.current;
+    pendingReminderActions.current = [];
+    for (const { habitId, action } of queued) {
+      const habit = stateRef.current.habits.find((h) => h.id === habitId);
+      // Deleted between the reminder firing and the press landing. The OS
+      // sweep in cancelHabitReminder makes this rare, but a notification
+      // already on screen when the habit went away still has live buttons.
+      if (!habit) continue;
+      if (action === 'log') logHabitRef.current(habitId, 1);
+      else snoozeHabitReminder(habit);
+    }
+  }, []);
+
+  useEffect(() => {
+    return addReminderActionListener((action) => {
+      pendingReminderActions.current.push(action);
+      flushReminderActions();
+    });
+  }, [flushReminderActions]);
+
+  // Hydration finishing — or a sync landing a habit this device hadn't seen —
+  // is what makes a queued press resolvable, so retry on every state change.
+  useEffect(() => {
+    flushReminderActions();
+  }, [state, flushReminderActions]);
 
   const startChallenge: AppContextValue['startChallenge'] = useCallback((habitIds, lengthDays = 3) => {
     if (habitIds.length === 0) return;

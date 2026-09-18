@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, Vibration } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { isInCall } from '../../../modules/call-state';
@@ -11,8 +11,8 @@ import { isInCall } from '../../../modules/call-state';
 //   UINotificationFeedbackGenerator -> 'success' | 'warning' | 'error'
 //
 // Call sites pick the meaning; this file owns how each one feels on each
-// platform. Haptics fire in every ringer mode and during calls; sounds only
-// when the ringer is on and no call is active (see playSound).
+// platform. Sounds play only when the ringer is on and no call is active
+// (see playSound); haptics are not gated on either.
 //
 // Deliberately module-level rather than a hook: every Pressable in the app
 // calls into here, and a context read in each one would re-render whole
@@ -127,28 +127,57 @@ function playSound(kind: FeedbackKind): void {
 
 const { ImpactFeedbackStyle, NotificationFeedbackType } = Haptics;
 
-// On Android every kind goes through expo-haptics' Vibrator-backed calls
-// rather than performAndroidHapticsAsync. The latter is View
-// performHapticFeedback, which the OS drops whenever the system "touch
-// feedback" setting is off (the default on many devices) and on some OEMs in
-// vibrate/silent ringer mode — taps clicked but never buzzed. The Vibrator
-// fires in every ringer mode and during calls. Its selection/Light/Soft
-// pulse is amplitude 30/255, too faint to feel on many Android motors, so
-// the light kinds use Medium there; iOS keeps the Taptic Engine's styles.
 const isAndroid = Platform.OS === 'android';
-const androidTap = () => Haptics.impactAsync(ImpactFeedbackStyle.Medium);
+
+// Android drives the motor through React Native's Vibration rather than
+// expo-haptics, because both of expo-haptics' Android backends come up short
+// on a real handset.
+//
+// performAndroidHapticsAsync is View.performHapticFeedback, which the OS
+// drops outright when the system "touch feedback" setting is off — that is
+// what 2.2.0 shipped, and why taps did nothing at all. Its Vibrator-backed
+// calls (impactAsync, selectionAsync) do reach the motor, but at amplitudes
+// hardcoded between 30 and 70 out of 255. A fifth of full power is below the
+// threshold at which many Android motors — ERM ones especially, which have to
+// overcome inertia to spin up — move enough to be felt through a case.
+//
+// RN's Vibration uses VibrationEffect.DEFAULT_AMPLITUDE, the strength the OEM
+// tuned for the device, so duration is the only thing left to pick per kind.
+// iOS stays on expo-haptics: the Taptic Engine's styles are real waveforms,
+// not a length of buzz, and there is nothing to work around there.
+//
+// A number is a single buzz in ms; an array is [wait, buzz, wait, buzz, ...].
+const ANDROID_PATTERN: Record<FeedbackKind, number | number[]> = {
+  selection: 15,
+  press: 20,
+  toggleOn: 28,
+  toggleOff: 20,
+  success: [0, 30, 90, 30],
+  warning: [0, 35, 90, 70],
+  error: [0, 70, 90, 70],
+  celebrate: [0, 35, 90, 35, 90, 90],
+};
 
 function playHaptic(kind: FeedbackKind): void {
+  if (isAndroid) {
+    try {
+      Vibration.vibrate(ANDROID_PATTERN[kind]);
+    } catch {
+      // Feedback is never worth breaking an interaction over.
+    }
+    return;
+  }
+
   const run = (p: Promise<void>) => {
     p.catch(() => {});
   };
 
   switch (kind) {
     case 'selection':
-      run(isAndroid ? androidTap() : Haptics.selectionAsync());
+      run(Haptics.selectionAsync());
       return;
     case 'press':
-      run(isAndroid ? androidTap() : Haptics.impactAsync(ImpactFeedbackStyle.Light));
+      run(Haptics.impactAsync(ImpactFeedbackStyle.Light));
       return;
     // Rigid reads as a definite mechanical detent, which is what a switch
     // flipping should feel like — Light is too soft to register as a state
@@ -157,7 +186,7 @@ function playHaptic(kind: FeedbackKind): void {
       run(Haptics.impactAsync(ImpactFeedbackStyle.Rigid));
       return;
     case 'toggleOff':
-      run(isAndroid ? androidTap() : Haptics.impactAsync(ImpactFeedbackStyle.Soft));
+      run(Haptics.impactAsync(ImpactFeedbackStyle.Soft));
       return;
     case 'success':
       run(Haptics.notificationAsync(NotificationFeedbackType.Success));

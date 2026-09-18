@@ -11,6 +11,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import {
   countScheduledReminders,
   sendTestNotification,
+  SNOOZE_MINUTES,
 } from '../features/notifications/notifications';
 import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
@@ -47,7 +48,9 @@ export default function DevToolsScreen({}: Props) {
 
   const runTestNotification = async () => {
     setTestResult('Scheduling…');
-    setTestResult(await sendTestNotification());
+    // Sent as the first habit's own reminder when there is one, so the test
+    // covers the action buttons too and not just delivery.
+    setTestResult(await sendTestNotification(state.habits[0]));
     refreshScheduled();
   };
 
@@ -130,6 +133,11 @@ export default function DevToolsScreen({}: Props) {
           <Text style={styles.tip}>
             A habit with reminders set but zero registered here never got past scheduling —
             usually because notification permission was denied.
+          </Text>
+          <Text style={styles.tip}>
+            {state.habits.length > 0
+              ? `Test sends "${state.habits[0].name}" with its Log it / Snooze ${SNOOZE_MINUTES}m buttons — pull the notification down to reach them.`
+              : 'Create a habit first and the test will carry its action buttons too.'}
           </Text>
         </View>
 
