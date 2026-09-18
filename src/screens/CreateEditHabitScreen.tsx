@@ -18,7 +18,7 @@ import { useTheme } from '../state/ThemeContext';
 import type { ThemeColors } from '../theme';
 import { fitReminderTimes } from '../features/notifications/reminderTimes';
 
-const EMOJI_OPTIONS = ['💧', '📖', '🏃', '🧘', '🥗', '😴', '✍️', '🎯', '💊', '🚭'];
+const EMOJI_OPTIONS = ['💧', '📖', '🏃', '🧘', '🥗', '😴', '🪥', '🧼', '✍️', '🎯', '💊', '🚭'];
 
 type Props = RootScreenProps<'CreateEditHabit'>;
 
